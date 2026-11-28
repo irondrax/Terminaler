@@ -65,7 +65,7 @@
         "provider": "github",
         "owner": "irondrax",
         "repo": "Terminaler",
-        "releaseType": "release"
+        "releaseType": "draft"
       }
     ]
   }

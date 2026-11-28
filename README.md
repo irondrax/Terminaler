@@ -68,6 +68,7 @@ Updates kommen aus den GitHub-Releases dieses Repositorys. So veröffentlichst d
 2. Trage eine höhere Versionsnummer ein (z. B. `1.0.1`) und starte den Workflow.
 
 Der Workflow erhöht die Version in `package.json`, baut den Installer unter Windows und veröffentlicht ihn als Release.
+Lässt du das Feld leer, wird die aktuelle Version neu gebaut und ersetzt.
 Alle installierten Terminaler-Apps bieten das Update dann beim nächsten Start an.
 
 Alternativ: Version in `package.json` erhöhen, committen und ein passendes Tag pushen (`git tag v1.0.1 && git push origin v1.0.1`).

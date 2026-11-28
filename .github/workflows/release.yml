@@ -63,18 +63,24 @@ jobs:
           fi
 
       - name: Version prüfen und Tag anlegen
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Version: $VERSION"
           if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
             echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version $VERSION in package.json."
             exit 1
           fi
           if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
-            if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            # Ohne neue Versionsnummer gestartet = dieselbe Version neu bauen und ersetzen.
+            if [[ "$GITHUB_REF_TYPE" != "tag" && -n "$INPUT_VERSION" ]]; then
               echo "::error::Version $VERSION wurde schon veröffentlicht. Bitte eine höhere Versionsnummer eintragen."
               exit 1
             fi
+            echo "Version $VERSION existiert bereits und wird neu gebaut."
           else
             git tag "v$VERSION"
             git push origin "v$VERSION"
@@ -86,7 +92,44 @@ jobs:
       - name: Tests
         run: npm test
 
-      - name: Installer bauen und veröffentlichen
+      - name: Release-Entwurf anlegen
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # Vorhandene Releases zu diesem Tag entfernen (z. B. bei erneutem Bauen)
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"v$VERSION\") | .id"); do
+            echo "Entferne altes Release $id"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done
+          NOTES=$(printf '%s\n' \
+            "## Installation" \
+            "" \
+            "1. **Terminaler-Setup-$VERSION.exe** herunterladen und starten." \
+            "2. Falls Windows warnt („Der Computer wurde durch Windows geschützt“): **Weitere Informationen** → **Trotzdem ausführen**." \
+            "" \
+            "Bereits installiert? Terminaler bietet das Update beim nächsten Start automatisch an.")
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="v$VERSION" -f name="Terminaler $VERSION" -f body="$NOTES" -F draft=true --jq .id)
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+
+      - name: Installer bauen und hochladen
         run: npm run release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        run: |
+          ASSETS=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --jq '.[].name')
+          echo "$ASSETS"
+          for f in latest.yml .exe; do
+            if ! grep -q -- "$f" <<< "$ASSETS"; then
+              echo "::error::Datei $f fehlt im Release – Veröffentlichung abgebrochen."
+              exit 1
+            fi
+          done
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false -f make_latest=true --jq .html_url
