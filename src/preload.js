@@ -12,6 +12,10 @@ function on(channel, cb) {
 contextBridge.exposeInMainWorld('api', {
   appInfo: () => ipcRenderer.invoke('app:info'),
 
+  window: {
+    setTheme: (theme) => ipcRenderer.invoke('app:set-theme', theme),
+  },
+
   servers: {
     list: () => ipcRenderer.invoke('servers:list'),
     save: (server) => ipcRenderer.invoke('servers:save', server),

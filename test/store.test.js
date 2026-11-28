@@ -70,3 +70,24 @@ test('Bekannte Server und Einstellungen', () => {
   assert.strictEqual(st.fontSize, 28);
   assert.strictEqual(st.evil, undefined);
 });
+
+test('Farbvarianten und Verlaufsbreite werden gespeichert', () => {
+  const s = tmpStore();
+  let st = s.setSettings({ appTheme: 'hell', terminalTheme: 'retro', historyWidth: 5000 });
+  assert.strictEqual(st.appTheme, 'hell');
+  assert.strictEqual(st.terminalTheme, 'retro');
+  assert.strictEqual(st.historyWidth, 1200);
+  st = s.setSettings({ historyWidth: 'abc', appTheme: 42 });
+  assert.strictEqual(st.historyWidth, 300);
+  assert.strictEqual(st.appTheme, 'mitternacht');
+  const s2 = new Store(s.filePath, cipher);
+  assert.strictEqual(s2.getSettings().terminalTheme, 'retro');
+});
+
+test('Alte Einstellungen (z. B. showCommandBar) werden beim Laden entfernt', () => {
+  const s = tmpStore();
+  fs.writeFileSync(s.filePath, JSON.stringify({ settings: { showCommandBar: true, fontSize: 18 } }));
+  const s2 = new Store(s.filePath, cipher);
+  assert.strictEqual(s2.getSettings().showCommandBar, undefined);
+  assert.strictEqual(s2.getSettings().fontSize, 18);
+});

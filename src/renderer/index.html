@@ -129,23 +129,9 @@
             </div>
           </div>
 
-          <div class="commandbar" id="commandbar">
-            <div class="suggestions" id="suggestions" hidden></div>
-            <div class="cmd-field">
-              <span class="cmd-prompt">›</span>
-              <input id="cmd-input" type="text" autocomplete="off" spellcheck="false"
-                     placeholder="Befehl eingeben und Enter drücken  ·  ↑ ↓ für frühere Befehle">
-            </div>
-            <button class="btn secondary" id="cmd-stop" title="Laufenden Befehl abbrechen (Strg+C)">
-              <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-              Stopp
-            </button>
-            <button class="btn primary" id="cmd-send" title="Befehl ausführen (Enter)">
-              <svg viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>
-              Ausführen
-            </button>
-          </div>
         </div>
+
+        <div class="splitter" id="history-splitter" title="Ziehen, um die Breite zu ändern · Doppelklick: Standardbreite"></div>
 
         <aside class="history-panel" id="history-panel">
           <div class="panel-head">
@@ -157,7 +143,7 @@
             <input id="history-search" type="search" placeholder="Befehle durchsuchen" spellcheck="false">
           </div>
           <div class="history-list" id="history-list"></div>
-          <p class="panel-hint">Klick = in die Befehlszeile übernehmen<br>Doppelklick oder ▶ = sofort ausführen</p>
+          <p class="panel-hint">Klick = ins Terminal schreiben (mit Enter ausführen)<br>Doppelklick oder ▶ = sofort ausführen</p>
         </aside>
       </section>
     </main>
@@ -299,12 +285,22 @@
   </dialog>
 
   <!-- Dialog: Einstellungen -->
-  <dialog id="dlg-settings" class="dialog">
+  <dialog id="dlg-settings" class="dialog wide">
     <div class="dlg-head">
       <h2>Einstellungen</h2>
       <button type="button" class="icon-btn" data-close title="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
     <div class="dlg-body settings">
+      <section>
+        <h3>App-Design</h3>
+        <div class="theme-grid" id="app-theme-grid"></div>
+      </section>
+
+      <section>
+        <h3>Terminal-Farben</h3>
+        <div class="theme-grid" id="term-theme-grid"></div>
+      </section>
+
       <section>
         <h3>Darstellung</h3>
         <div class="setting-row">
@@ -319,15 +315,8 @@
         </div>
         <div class="setting-row">
           <div>
-            <strong>Befehlszeile unter dem Terminal</strong>
-            <p class="muted">Eingabefeld mit Vorschlägen aus dem Verlauf.</p>
-          </div>
-          <label class="switch"><input type="checkbox" id="set-commandbar"><span></span></label>
-        </div>
-        <div class="setting-row">
-          <div>
             <strong>Verlauf-Seitenleiste anzeigen</strong>
-            <p class="muted">Liste aller bisherigen Befehle rechts neben dem Terminal.</p>
+            <p class="muted">Liste aller bisherigen Befehle rechts neben dem Terminal. Die Breite lässt sich mit der Trennlinie verstellen.</p>
           </div>
           <label class="switch"><input type="checkbox" id="set-history"><span></span></label>
         </div>
@@ -383,6 +372,7 @@
     <button data-action="copy">Kopieren <kbd>Strg+C</kbd></button>
     <button data-action="paste">Einfügen <kbd>Strg+V</kbd></button>
     <button data-action="selectAll">Alles markieren</button>
+    <button data-action="interrupt">Befehl abbrechen <kbd>Strg+C</kbd></button>
     <hr>
     <button data-action="clear">Terminal leeren</button>
   </div>
@@ -392,6 +382,7 @@
   <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
   <script src="../../node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
+  <script src="themes.js"></script>
   <script src="history-capture.js"></script>
   <script src="app.js"></script>
 </body>

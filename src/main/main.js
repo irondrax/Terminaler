@@ -9,6 +9,7 @@ const { Store } = require('./store');
 const { SshSession, friendlyError } = require('./ssh');
 const { scanNetwork } = require('./scanner');
 const updater = require('./updater');
+const Themes = require('../renderer/themes');
 
 app.setAppUserModelId('de.irondrax.terminaler');
 nativeTheme.themeSource = 'dark';
@@ -30,18 +31,20 @@ function send(channel, payload) {
 }
 
 function createWindow() {
+  const appTheme = Themes.appTheme(store.getSettings().appTheme);
+  nativeTheme.themeSource = appTheme.dark ? 'dark' : 'light';
   win = new BrowserWindow({
     width: 1180,
     height: 760,
     minWidth: 760,
     minHeight: 500,
     title: 'Terminaler',
-    backgroundColor: '#0f1117',
+    backgroundColor: appTheme.vars.bg,
     icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
     titleBarStyle: 'hidden',
     titleBarOverlay: {
-      color: '#00000000',
-      symbolColor: '#c9cfdd',
+      color: appTheme.vars.bg,
+      symbolColor: appTheme.vars['text-muted'],
       height: 44,
     },
     show: false,
@@ -115,6 +118,16 @@ app.on('window-all-closed', () => app.quit());
 
 function registerIpc() {
   // --- App ---
+  ipcMain.handle('app:set-theme', (_e, { dark, color, symbolColor } = {}) => {
+    nativeTheme.themeSource = dark === false ? 'light' : 'dark';
+    if (!win || win.isDestroyed()) return;
+    const isColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+    if (isColor(color)) win.setBackgroundColor(color);
+    try {
+      if (isColor(color) && isColor(symbolColor)) win.setTitleBarOverlay({ color, symbolColor, height: 44 });
+    } catch (_) { /* nicht auf jedem System verfügbar */ }
+  });
+
   ipcMain.handle('app:info', () => ({
     version: app.getVersion(),
     packaged: app.isPackaged,

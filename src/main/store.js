@@ -18,7 +18,9 @@ const DEFAULTS = () => ({
     fontSize: 15,
     autoUpdate: true,
     showHistory: true,
-    showCommandBar: true,
+    historyWidth: 300,
+    appTheme: 'mitternacht',
+    terminalTheme: 'standard',
   },
 });
 
@@ -40,7 +42,7 @@ class Store {
       return {
         ...def,
         ...raw,
-        settings: { ...def.settings, ...(raw.settings || {}) },
+        settings: Object.fromEntries(Object.keys(def.settings).map((k) => [k, (raw.settings || {})[k] ?? def.settings[k]])),
         history: raw.history || {},
         knownHosts: raw.knownHosts || {},
         servers: Array.isArray(raw.servers) ? raw.servers : [],
@@ -225,6 +227,11 @@ class Store {
     for (const [k, v] of Object.entries(partial || {})) {
       if (allowed.includes(k)) this.data.settings[k] = v;
     }
+    const st = this.data.settings;
+    if (typeof st.historyWidth !== 'number') st.historyWidth = 300;
+    st.historyWidth = Math.min(1200, Math.max(180, Math.round(st.historyWidth)));
+    if (typeof st.appTheme !== 'string') st.appTheme = 'mitternacht';
+    if (typeof st.terminalTheme !== 'string') st.terminalTheme = 'standard';
     if (typeof this.data.settings.fontSize !== 'number') this.data.settings.fontSize = 15;
     this.data.settings.fontSize = Math.min(28, Math.max(10, this.data.settings.fontSize));
     this._save();

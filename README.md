@@ -10,11 +10,13 @@ Ohne Vorkenntnisse nutzbar: Server einmal eintragen und danach mit einem Klick v
 - **Server mit einem Klick verbinden:** Adresse, Benutzername und Passwort werden einmal gespeichert. Das Passwort wird mit deinem Windows-Konto verschlüsselt.
 - **Server im Netzwerk suchen:** Wenn du die IP-Adresse nicht kennst, klicke im Dialog auf „Im Netzwerk suchen“.
 - **Vollwertiges Terminal:** Auch Programme wie `nano`, `htop` oder `top` funktionieren.
+- **Alles direkt im Terminal:** Du tippst wie gewohnt direkt ins Terminal.
 - **Befehlsverlauf:**
-  - Die Seitenleiste zeigt alle bisherigen Befehle. Ein Klick übernimmt den Befehl in die Befehlszeile, ein Doppelklick (oder ▶) führt ihn sofort aus.
+  - Die Seitenleiste zeigt alle bisherigen Befehle. Ein Klick schreibt den Befehl ins Terminal (zum Anpassen, dann Enter), ein Doppelklick (oder ▶) führt ihn sofort aus.
   - Mit ★ heftest du häufige Befehle als Favoriten an.
-  - Beim Tippen in der Befehlszeile erscheinen passende Vorschläge. Mit ↑/↓ blätterst du durch frühere Befehle.
+  - Die Breite der Seitenleiste verstellst du durch Ziehen der Trennlinie. Ein Doppelklick auf die Linie stellt die Standardbreite wieder her.
   - Passwörter landen nie im Verlauf.
+- **Farbvarianten:** 6 App-Designs (auch ein helles) und 7 Terminal-Farbschemata, mit Vorschau in den Einstellungen.
 - **Automatische Updates:** Beim Start prüft Terminaler, ob es auf GitHub eine neue Version gibt, und installiert sie auf Knopfdruck.
 - **Verständliche Fehlermeldungen,** z. B. „Auf dem Server läuft kein SSH-Dienst“ mit dem passenden Befehl zum Beheben.
 - **Sicherheit:** Beim ersten Verbinden merkt sich Terminaler den Fingerabdruck des Servers und warnt, falls er sich ändert.
@@ -54,9 +56,10 @@ Terminaler legt eine Verknüpfung auf dem Desktop und im Startmenü an.
 | --- | --- |
 | Text kopieren | Text markieren, dann `Strg+C` oder Rechtsklick → Kopieren |
 | Einfügen | `Strg+V` oder Rechtsklick → Einfügen |
-| Laufenden Befehl abbrechen | Knopf **Stopp** oder `Strg+C` (wenn nichts markiert ist) |
+| Laufenden Befehl abbrechen | `Strg+C` (wenn nichts markiert ist) oder Rechtsklick → Befehl abbrechen |
 | Schrift größer/kleiner | `Strg` + Mausrad, `Strg +` / `Strg -` oder in den Einstellungen |
-| Früheren Befehl wiederholen | Befehlszeile: `↑`/`↓` · Seitenleiste: Doppelklick |
+| Früheren Befehl wiederholen | Im Terminal `↑`/`↓` · Seitenleiste: Klick (einfügen) oder Doppelklick (ausführen) |
+| Farben ändern | Zahnrad oben rechts → App-Design / Terminal-Farben |
 
 Deine Daten (Server, Verlauf, Einstellungen) liegen unter `%APPDATA%\Terminaler\terminaler-data.json`.
 

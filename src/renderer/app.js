@@ -10,16 +10,12 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const state = {
   servers: [],
-  settings: { fontSize: 15, autoUpdate: true, showHistory: true, showCommandBar: true },
+  settings: { fontSize: 15, autoUpdate: true, showHistory: true, appTheme: 'mitternacht', terminalTheme: 'standard', historyWidth: 300 },
   info: { version: '', packaged: false, canEncrypt: true },
   current: null,        // aktuell verbundener/ausgewählter Server
   connected: false,
   connecting: false,
   history: [],
-  historyCursor: -1,    // für ↑/↓ in der Befehlszeile
-  draft: '',
-  suggestionIndex: -1,
-  suggestions: [],
   updateStatus: { state: 'idle' },
   updateDismissed: false,
   manualUpdateCheck: false,
@@ -139,9 +135,6 @@ function updateSessionButtons() {
   $('#btn-disconnect').hidden = !(inSession && (state.connected || state.connecting));
   const dot = $('#status-dot');
   dot.className = 'status-dot ' + (state.connected ? 'on' : state.connecting ? 'busy' : 'off');
-  $('#cmd-input').disabled = !state.connected;
-  $('#cmd-send').disabled = !state.connected;
-  $('#cmd-stop').disabled = !state.connected;
 }
 
 // ---------------------------------------------------------------------------
@@ -367,29 +360,7 @@ const term = new Terminal({
   allowProposedApi: false,
   macOptionIsMeta: true,
   rightClickSelectsWord: false,
-  theme: {
-    background: '#0b0d12',
-    foreground: '#d8dde8',
-    cursor: '#7aa2ff',
-    cursorAccent: '#0b0d12',
-    selectionBackground: '#3a4a7a99',
-    black: '#1b1f2a',
-    red: '#ff6b7a',
-    green: '#7ee2a8',
-    yellow: '#f5d17a',
-    blue: '#7aa2ff',
-    magenta: '#c49bff',
-    cyan: '#6fd6e8',
-    white: '#d8dde8',
-    brightBlack: '#5b6378',
-    brightRed: '#ff8f9b',
-    brightGreen: '#a2f0c3',
-    brightYellow: '#ffe3a1',
-    brightBlue: '#a3bfff',
-    brightMagenta: '#dcc2ff',
-    brightCyan: '#9be6f2',
-    brightWhite: '#ffffff',
-  },
+  theme: { ...Themes.terminalTheme('standard').theme },
 });
 const fitAddon = new FitAddon.FitAddon();
 term.loadAddon(fitAddon);
@@ -524,6 +495,7 @@ ctxMenu.addEventListener('click', (e) => {
   if (action === 'paste') pasteIntoTerminal();
   if (action === 'selectAll') term.selectAll();
   if (action === 'clear') term.clear();
+  if (action === 'interrupt' && state.connected) api.ssh.write('\x03');
   term.focus();
 });
 
@@ -775,7 +747,7 @@ function historyItem(h) {
     el('div', { class: 'hi-actions' },
       el('button', {
         class: 'icon-btn tiny run', title: 'Sofort ausführen', html: ICONS.play,
-        onclick: (e) => { e.stopPropagation(); runCommand(h.cmd); },
+        onclick: (e) => { e.stopPropagation(); sendToTerminal(h.cmd, true); },
       }),
       el('button', {
         class: 'icon-btn tiny pin' + (h.pinned ? ' on' : ''), title: h.pinned ? 'Aus Favoriten entfernen' : 'Als Favorit merken', html: ICONS.star,
@@ -798,17 +770,11 @@ function historyItem(h) {
   let clickTimer = null;
   item.addEventListener('click', () => {
     clearTimeout(clickTimer);
-    clickTimer = setTimeout(() => {
-      const input = $('#cmd-input');
-      input.value = h.cmd;
-      input.focus();
-      input.setSelectionRange(h.cmd.length, h.cmd.length);
-      hideSuggestions();
-    }, 220);
+    clickTimer = setTimeout(() => sendToTerminal(h.cmd, false), 220);
   });
   item.addEventListener('dblclick', () => {
     clearTimeout(clickTimer);
-    runCommand(h.cmd);
+    sendToTerminal(h.cmd, true);
   });
   return item;
 }
@@ -820,158 +786,164 @@ $('#btn-toggle-history').addEventListener('click', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Befehlszeile
+// Befehle aus dem Verlauf ins Terminal schreiben
 // ---------------------------------------------------------------------------
 
-const cmdInput = $('#cmd-input');
+function promptState() {
+  const buf = term.buffer.active;
+  const alt = buf.type === 'alternate';
+  const line = HistoryCapture.currentLine(buf);
+  return {
+    alt,
+    atPrompt: !alt && HistoryCapture.looksLikePrompt(line),
+    hasTyped: !alt && !!HistoryCapture.extractCommand(line),
+    passwordPrompt: HistoryCapture.looksLikePasswordPrompt(line),
+  };
+}
 
-/** Schickt einen Befehl an den Server und merkt ihn im Verlauf. */
-function runCommand(cmd) {
+/**
+ * Schreibt einen Befehl direkt ins Terminal.
+ * execute = false: nur hineinschreiben (zum Anpassen, dann Enter drücken)
+ * execute = true:  sofort ausführen
+ */
+function sendToTerminal(cmd, execute) {
   if (!state.connected) {
     toast('Nicht verbunden', 'error');
     return;
   }
-  const buf = term.buffer.active;
-  const line = HistoryCapture.currentLine(buf);
-  const atPrompt = buf.type !== 'alternate' && HistoryCapture.looksLikePrompt(line);
-  const passwordPrompt = HistoryCapture.looksLikePasswordPrompt(line);
-
-  let prefix = '';
-  if (atPrompt && HistoryCapture.extractCommand(line)) prefix = '\x15'; // halb getippte Zeile zuerst leeren
-  api.ssh.write(prefix + cmd + '\r');
-
-  const shouldRecord = cmd.trim() && !passwordPrompt && buf.type !== 'alternate' && (atPrompt || cmd.trim().length > 1);
-  if (shouldRecord) addToHistory(cmd);
-
-  cmdInput.value = '';
-  state.historyCursor = -1;
-  hideSuggestions();
-  // Fokus bleibt in der Befehlszeile, damit man direkt weitertippen kann.
-  if (document.activeElement !== cmdInput) term.focus();
-}
-
-$('#cmd-send').addEventListener('click', () => {
-  const v = cmdInput.value;
-  if (state.suggestionIndex >= 0 && state.suggestions[state.suggestionIndex]) {
-    runCommand(state.suggestions[state.suggestionIndex]);
-  } else if (v.trim()) {
-    runCommand(v);
+  const st = promptState();
+  if (st.alt) {
+    toast('Im Terminal läuft gerade ein Programm. Bitte erst beenden.', 'error');
+    term.focus();
+    return;
+  }
+  const prefix = st.hasTyped ? '\x15' : ''; // halb getippte Zeile zuerst leeren
+  if (execute) {
+    if (pendingCapture) finishCapture();
+    api.ssh.write(prefix + cmd + '\r');
+    if (cmd.trim() && !st.passwordPrompt && (st.atPrompt || cmd.trim().length > 1)) addToHistory(cmd);
   } else {
-    api.ssh.write('\r');
+    api.ssh.write(prefix + cmd);
   }
-  cmdInput.focus();
-});
-
-$('#cmd-stop').addEventListener('click', () => {
-  if (state.connected) api.ssh.write('\x03');
   term.focus();
-});
-
-cmdInput.addEventListener('input', () => {
-  state.historyCursor = -1;
-  updateSuggestions();
-});
-
-cmdInput.addEventListener('keydown', (e) => {
-  const sugOpen = !$('#suggestions').hidden && state.suggestions.length > 0;
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    if (sugOpen && state.suggestionIndex >= 0) runCommand(state.suggestions[state.suggestionIndex]);
-    else if (cmdInput.value.trim()) runCommand(cmdInput.value);
-    else if (state.connected) api.ssh.write('\r');
-    return;
-  }
-  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-    e.preventDefault();
-    const up = e.key === 'ArrowUp';
-    if (sugOpen) {
-      // In den Vorschlägen blättern. Die Liste steht über dem Eingabefeld, der beste Treffer
-      // ganz unten direkt am Feld: ↑ geht also zum nächsten Eintrag weiter oben.
-      const n = state.suggestions.length;
-      if (state.suggestionIndex < 0) {
-        if (!up) return;
-        state.suggestionIndex = 0;
-      } else {
-        state.suggestionIndex += up ? 1 : -1;
-        if (state.suggestionIndex >= n) state.suggestionIndex = n - 1;
-      }
-      renderSuggestions();
-      return;
-    }
-    // Ohne Vorschläge: durch den Verlauf blättern wie in einer Shell
-    const cmds = state.history.map((h) => h.cmd);
-    if (!cmds.length) return;
-    if (state.historyCursor === -1) state.draft = cmdInput.value;
-    state.historyCursor = up
-      ? Math.min(cmds.length - 1, state.historyCursor + 1)
-      : Math.max(-1, state.historyCursor - 1);
-    cmdInput.value = state.historyCursor === -1 ? state.draft : cmds[state.historyCursor];
-    requestAnimationFrame(() => cmdInput.setSelectionRange(cmdInput.value.length, cmdInput.value.length));
-    return;
-  }
-  if (e.key === 'Tab' && sugOpen) {
-    e.preventDefault();
-    const pick = state.suggestions[Math.max(0, state.suggestionIndex)];
-    cmdInput.value = pick;
-    hideSuggestions();
-    return;
-  }
-  if (e.key === 'Escape') {
-    if (sugOpen) hideSuggestions();
-    else term.focus();
-    return;
-  }
-  if (e.ctrlKey && e.key.toLowerCase() === 'c' && !cmdInput.value && state.connected) {
-    api.ssh.write('\x03');
-  }
-});
-
-cmdInput.addEventListener('blur', () => setTimeout(hideSuggestions, 150));
-cmdInput.addEventListener('focus', () => { if (cmdInput.value) updateSuggestions(); });
-
-function updateSuggestions() {
-  const q = cmdInput.value.trim().toLowerCase();
-  if (!q) return hideSuggestions();
-  const all = state.history.map((h) => h.cmd).filter((c) => c.toLowerCase() !== q);
-  const starts = all.filter((c) => c.toLowerCase().startsWith(q));
-  const contains = all.filter((c) => !c.toLowerCase().startsWith(q) && c.toLowerCase().includes(q));
-  state.suggestions = starts.concat(contains).slice(0, 7);
-  state.suggestionIndex = -1;
-  if (!state.suggestions.length) return hideSuggestions();
-  renderSuggestions();
 }
 
-function renderSuggestions() {
-  const box = $('#suggestions');
-  box.innerHTML = '';
-  const q = cmdInput.value.trim();
-  box.append(el('div', { class: 'sug-head' }, 'Aus dem Verlauf  ·  ↑ ↓ auswählen  ·  Tab übernehmen'));
-  state.suggestions.forEach((cmd, i) => {
-    const idx = cmd.toLowerCase().indexOf(q.toLowerCase());
-    const code = el('code', {});
-    if (idx >= 0 && q) {
-      code.append(cmd.slice(0, idx), el('mark', {}, cmd.slice(idx, idx + q.length)), cmd.slice(idx + q.length));
-    } else {
-      code.textContent = cmd;
-    }
-    box.append(el('button', {
-      type: 'button',
-      class: 'sug-item' + (i === state.suggestionIndex ? ' active' : ''),
-      onmousedown: (e) => {
-        e.preventDefault();
-        cmdInput.value = cmd;
-        hideSuggestions();
-        cmdInput.focus();
-      },
-    }, code));
-  });
-  box.hidden = false;
+// ---------------------------------------------------------------------------
+// Verlauf: Breite per Trennleiste verstellen
+// ---------------------------------------------------------------------------
+
+const DEFAULT_HISTORY_WIDTH = 300;
+const splitter = $('#history-splitter');
+
+function clampHistoryWidth(w) {
+  const max = Math.max(220, Math.min(900, window.innerWidth - 360));
+  return Math.round(Math.min(max, Math.max(200, Number(w) || DEFAULT_HISTORY_WIDTH)));
 }
 
-function hideSuggestions() {
-  $('#suggestions').hidden = true;
-  state.suggestions = [];
-  state.suggestionIndex = -1;
+function setHistoryWidth(w) {
+  document.documentElement.style.setProperty('--history-width', clampHistoryWidth(w) + 'px');
+}
+
+splitter.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  splitter.setPointerCapture(e.pointerId);
+  splitter.classList.add('dragging');
+  document.body.classList.add('resizing');
+  const startX = e.clientX;
+  const startW = $('#history-panel').getBoundingClientRect().width;
+  const move = (ev) => setHistoryWidth(startW + (startX - ev.clientX));
+  const up = () => {
+    splitter.removeEventListener('pointermove', move);
+    splitter.removeEventListener('pointerup', up);
+    splitter.removeEventListener('pointercancel', up);
+    splitter.classList.remove('dragging');
+    document.body.classList.remove('resizing');
+    applySettings({ historyWidth: Math.round($('#history-panel').getBoundingClientRect().width) });
+  };
+  splitter.addEventListener('pointermove', move);
+  splitter.addEventListener('pointerup', up);
+  splitter.addEventListener('pointercancel', up);
+});
+
+splitter.addEventListener('dblclick', () => applySettings({ historyWidth: DEFAULT_HISTORY_WIDTH }));
+window.addEventListener('resize', () => setHistoryWidth(state.settings.historyWidth));
+
+// ---------------------------------------------------------------------------
+// Farbvarianten
+// ---------------------------------------------------------------------------
+
+function applyThemes() {
+  const root = document.documentElement;
+  const app = Themes.appTheme(state.settings.appTheme);
+  for (const [k, v] of Object.entries(app.vars)) root.style.setProperty('--' + k, v);
+  if (!app.vars.shadow) root.style.removeProperty('--shadow');
+  root.style.colorScheme = app.dark ? 'dark' : 'light';
+
+  const t = Themes.terminalTheme(state.settings.terminalTheme);
+  if (term.options.theme.background !== t.theme.background || state.appliedTerminalTheme !== t.id) {
+    term.options.theme = { ...t.theme };
+    state.appliedTerminalTheme = t.id;
+  }
+  const lightTerm = Themes.luminance(t.theme.background) > 0.5;
+  root.style.setProperty('--term-bg', t.theme.background);
+  root.style.setProperty('--term-scroll', lightTerm ? '#0000002a' : '#ffffff1c');
+  root.style.setProperty('--term-scroll-hover', lightTerm ? '#00000047' : '#ffffff33');
+
+  if (state.appliedAppTheme !== app.id) {
+    state.appliedAppTheme = app.id;
+    api.window.setTheme({ dark: app.dark, color: app.vars.bg, symbolColor: app.vars['text-muted'] });
+  }
+}
+
+const CHECK_ICON = '<svg viewBox="0 0 24 24" class="tc-check"><path d="m5 12 5 5 9-10"/></svg>';
+
+function themeCard(kind, id, name, preview) {
+  return el('button', {
+    type: 'button',
+    class: 'theme-card',
+    'data-kind': kind,
+    'data-id': id,
+    title: name,
+    onclick: () => applySettings(kind === 'app' ? { appTheme: id } : { terminalTheme: id }),
+  }, preview, el('span', { class: 'tc-label' }, el('span', {}, name), el('span', { html: CHECK_ICON })));
+}
+
+function appPreview(v) {
+  const line = (color, width) => el('span', { class: 'tp-line', style: `background:${color};width:${width}` });
+  const card = () => el('div', { class: 'tp-card', style: `background:${v['bg-elev']};border:1px solid ${v.border}` },
+    el('span', { class: 'tp-ico', style: `background:${v.accent};opacity:.55` }),
+    el('span', { class: 'tp-line', style: `background:${v['text-muted']}` }),
+    el('span', { class: 'tp-btn', style: `background:${v.accent}` }));
+  return el('div', { class: 'tp-app', style: `background:${v.bg}` },
+    el('div', { class: 'tp-bar', style: `border-bottom:1px solid ${v.border}` },
+      el('i', { style: `background:${v.accent}` }),
+      el('i', { style: `background:${v['text-faint']}` }),
+      el('i', { style: `background:${v['text-faint']}` })),
+    el('div', { class: 'tp-body' },
+      el('div', { class: 'tp-main' }, card(), card()),
+      el('div', { class: 'tp-side', style: `background:${v['bg-elev']};border:1px solid ${v.border}` },
+        line(v['text-muted'], '80%'), line(v['text-faint'], '60%'), line(v['text-faint'], '70%'), line(v.accent, '45%'))));
+}
+
+function terminalPreview(t) {
+  const c = (text, color, bold) => el(bold ? 'b' : 'span', { style: `color:${color}` }, text);
+  const prompt = () => [c('mint@pc', t.brightGreen, true), ':', c('~', t.brightBlue, true), '$ '];
+  return el('div', { class: 'tp-term', style: `background:${t.background};color:${t.foreground}` },
+    ...prompt(), 'ls', '\n',
+    c('Bilder', t.brightBlue, true), '  ', c('start.sh', t.brightGreen, true), '  ', c('fehler.log', t.red), '\n',
+    ...prompt(), 'sudo apt update', '\n',
+    c('3 Updates verfügbar', t.yellow), '\n',
+    ...prompt(), el('span', { class: 'cur', style: `background:${t.cursor}` }));
+}
+
+function buildThemePickers() {
+  const appGrid = $('#app-theme-grid');
+  appGrid.innerHTML = '';
+  for (const t of Themes.APP_THEMES) appGrid.append(themeCard('app', t.id, t.name, appPreview(t.vars)));
+  const termGrid = $('#term-theme-grid');
+  termGrid.innerHTML = '';
+  for (const t of Themes.TERMINAL_THEMES) termGrid.append(themeCard('term', t.id, t.name, terminalPreview(t.theme)));
 }
 
 // ---------------------------------------------------------------------------
@@ -986,9 +958,11 @@ async function applySettings(partial) {
 
 function applyLayoutSettings() {
   const s = state.settings;
+  applyThemes();
   if (term.options.fontSize !== s.fontSize) term.options.fontSize = s.fontSize;
   $('#history-panel').hidden = !s.showHistory;
-  $('#commandbar').hidden = !s.showCommandBar;
+  $('#history-splitter').hidden = !s.showHistory;
+  setHistoryWidth(s.historyWidth);
   $('#btn-toggle-history').classList.toggle('active', !!s.showHistory);
   requestAnimationFrame(fitTerminal);
 }
@@ -998,7 +972,10 @@ function syncSettingsDialog() {
   $('#set-font').value = s.fontSize;
   $('#set-font-value').textContent = s.fontSize;
   $('#set-history').checked = !!s.showHistory;
-  $('#set-commandbar').checked = !!s.showCommandBar;
+  $$('.theme-card').forEach((card) => {
+    const active = card.dataset.kind === 'app' ? s.appTheme : s.terminalTheme;
+    card.classList.toggle('active', card.dataset.id === active);
+  });
   $('#set-autoupdate').checked = !!s.autoUpdate;
 }
 
@@ -1014,7 +991,6 @@ $('#set-font').addEventListener('input', (e) => {
   applySettings({ fontSize: Number(e.target.value) });
 });
 $('#set-history').addEventListener('change', (e) => applySettings({ showHistory: e.target.checked }));
-$('#set-commandbar').addEventListener('change', (e) => applySettings({ showCommandBar: e.target.checked }));
 $('#set-autoupdate').addEventListener('change', (e) => applySettings({ autoUpdate: e.target.checked }));
 
 $('#set-clear-history').addEventListener('click', async () => {
@@ -1141,6 +1117,7 @@ $('#ub-dismiss').addEventListener('click', () => {
   const [info, settings] = await Promise.all([api.appInfo(), api.settings.get()]);
   state.info = info;
   state.settings = settings;
+  buildThemePickers();
   applyLayoutSettings();
   showView('home');
   await loadServers();
