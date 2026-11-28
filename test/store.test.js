@@ -73,13 +73,13 @@ test('Bekannte Server und Einstellungen', () => {
 
 test('Farbvarianten und Verlaufsbreite werden gespeichert', () => {
   const s = tmpStore();
-  let st = s.setSettings({ appTheme: 'hell', terminalTheme: 'retro', historyWidth: 5000 });
-  assert.strictEqual(st.appTheme, 'hell');
+  let st = s.setSettings({ appTheme: 'tag', terminalTheme: 'retro', historyWidth: 5000 });
+  assert.strictEqual(st.appTheme, 'tag');
   assert.strictEqual(st.terminalTheme, 'retro');
   assert.strictEqual(st.historyWidth, 1200);
   st = s.setSettings({ historyWidth: 'abc', appTheme: 42 });
   assert.strictEqual(st.historyWidth, 300);
-  assert.strictEqual(st.appTheme, 'mitternacht');
+  assert.strictEqual(st.appTheme, 'nachtblau');
   const s2 = new Store(s.filePath, cipher);
   assert.strictEqual(s2.getSettings().terminalTheme, 'retro');
 });

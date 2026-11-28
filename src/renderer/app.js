@@ -10,7 +10,7 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const state = {
   servers: [],
-  settings: { fontSize: 15, autoUpdate: true, showHistory: true, appTheme: 'mitternacht', terminalTheme: 'standard', historyWidth: 300 },
+  settings: { fontSize: 15, autoUpdate: true, showHistory: true, appTheme: 'nachtblau', terminalTheme: 'auto', historyWidth: 300 },
   info: { version: '', packaged: false, canEncrypt: true },
   current: null,        // aktuell verbundener/ausgewählter Server
   connected: false,
@@ -141,6 +141,13 @@ function updateSessionButtons() {
 // Serverliste
 // ---------------------------------------------------------------------------
 
+/** Jeder Server bekommt eine eigene Farbe aus der Palette des Designs (der Reihe nach, wie hinzugefügt). */
+function cardColorIndex(id) {
+  const ordered = state.servers.slice().sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0));
+  const i = ordered.findIndex((x) => x.id === id);
+  return (Math.max(0, i) % 5) + 1;
+}
+
 async function loadServers() {
   state.servers = await api.servers.list();
   renderServers();
@@ -156,7 +163,10 @@ function renderServers() {
   $('.home-head p').hidden = list.length === 0;
 
   for (const s of list) {
-    const card = el('div', { class: 'server-card', tabindex: '0', role: 'button', title: `Mit ${s.name} verbinden` },
+    const card = el('div', {
+      class: 'server-card', tabindex: '0', role: 'button', title: `Mit ${s.name} verbinden`,
+      style: `--card-color: var(--c${cardColorIndex(s.id)})`,
+    },
       el('div', { class: 'sc-icon', html: ICONS.server }),
       el('div', { class: 'sc-body' },
         el('div', { class: 'sc-name' }, s.name),
@@ -360,7 +370,7 @@ const term = new Terminal({
   allowProposedApi: false,
   macOptionIsMeta: true,
   rightClickSelectsWord: false,
-  theme: { ...Themes.terminalTheme('standard').theme },
+  theme: { ...Themes.resolveTerminal('nachtblau', 'auto') },
 });
 const fitAddon = new FitAddon.FitAddon();
 term.loadAddon(fitAddon);
@@ -729,7 +739,7 @@ function renderHistory() {
     return;
   }
   if (pinned.length) {
-    list.append(el('div', { class: 'history-section' }, 'Favoriten'));
+    list.append(el('div', { class: 'history-section fav' }, '★ Favoriten'));
     pinned.forEach((h) => list.append(historyItem(h)));
   }
   if (recent.length) {
@@ -878,20 +888,23 @@ function applyThemes() {
   const app = Themes.appTheme(state.settings.appTheme);
   for (const [k, v] of Object.entries(app.vars)) root.style.setProperty('--' + k, v);
   if (!app.vars.shadow) root.style.removeProperty('--shadow');
+  root.style.setProperty('--glow-strength', app.dark ? '16%' : '22%');
   root.style.colorScheme = app.dark ? 'dark' : 'light';
 
-  const t = Themes.terminalTheme(state.settings.terminalTheme);
-  if (term.options.theme.background !== t.theme.background || state.appliedTerminalTheme !== t.id) {
-    term.options.theme = { ...t.theme };
-    state.appliedTerminalTheme = t.id;
+  const termColors = Themes.resolveTerminal(app.id, state.settings.terminalTheme);
+  const termKey = app.id + '/' + Themes.terminalTheme(state.settings.terminalTheme).id;
+  if (state.appliedTerminalTheme !== termKey) {
+    term.options.theme = { ...termColors };
+    state.appliedTerminalTheme = termKey;
   }
-  const lightTerm = Themes.luminance(t.theme.background) > 0.5;
-  root.style.setProperty('--term-bg', t.theme.background);
+  const lightTerm = Themes.luminance(termColors.background) > 0.5;
+  root.style.setProperty('--term-bg', termColors.background);
   root.style.setProperty('--term-scroll', lightTerm ? '#0000002a' : '#ffffff1c');
   root.style.setProperty('--term-scroll-hover', lightTerm ? '#00000047' : '#ffffff33');
 
   if (state.appliedAppTheme !== app.id) {
     state.appliedAppTheme = app.id;
+    buildTerminalPicker();
     api.window.setTheme({ dark: app.dark, color: app.vars.bg, symbolColor: app.vars['text-muted'] });
   }
 }
@@ -911,19 +924,22 @@ function themeCard(kind, id, name, preview) {
 
 function appPreview(v) {
   const line = (color, width) => el('span', { class: 'tp-line', style: `background:${color};width:${width}` });
-  const card = () => el('div', { class: 'tp-card', style: `background:${v['bg-elev']};border:1px solid ${v.border}` },
-    el('span', { class: 'tp-ico', style: `background:${v.accent};opacity:.55` }),
+  const grad = `linear-gradient(120deg,${v.accent},${v['accent-2']})`;
+  const card = (color) => el('div', { class: 'tp-card', style: `background:${v['bg-elev']};border:1px solid ${v.border};box-shadow:inset 2px 0 0 ${color}` },
+    el('span', { class: 'tp-ico', style: `background:${color}` }),
     el('span', { class: 'tp-line', style: `background:${v['text-muted']}` }),
-    el('span', { class: 'tp-btn', style: `background:${v.accent}` }));
-  return el('div', { class: 'tp-app', style: `background:${v.bg}` },
+    el('span', { class: 'tp-btn', style: `background:${grad}` }));
+  const bg = `radial-gradient(120px 70px at 0% 0%, ${v['glow-2']}40, transparent 70%),` +
+    `radial-gradient(120px 70px at 100% 100%, ${v['glow-1']}38, transparent 70%), ${v.bg}`;
+  return el('div', { class: 'tp-app', style: `background:${bg}` },
     el('div', { class: 'tp-bar', style: `border-bottom:1px solid ${v.border}` },
-      el('i', { style: `background:${v.accent}` }),
-      el('i', { style: `background:${v['text-faint']}` }),
-      el('i', { style: `background:${v['text-faint']}` })),
+      el('i', { style: `background:${v.c1}` }),
+      el('i', { style: `background:${v.c2}` }),
+      el('i', { style: `background:${v.c3}` })),
     el('div', { class: 'tp-body' },
-      el('div', { class: 'tp-main' }, card(), card()),
+      el('div', { class: 'tp-main' }, card(v.c1), card(v.c3)),
       el('div', { class: 'tp-side', style: `background:${v['bg-elev']};border:1px solid ${v.border}` },
-        line(v['text-muted'], '80%'), line(v['text-faint'], '60%'), line(v['text-faint'], '70%'), line(v.accent, '45%'))));
+        line(v['accent-3'], '45%'), line(v['text-muted'], '80%'), line(v['text-faint'], '60%'), line(v.accent, '50%'))));
 }
 
 function terminalPreview(t) {
@@ -941,9 +957,26 @@ function buildThemePickers() {
   const appGrid = $('#app-theme-grid');
   appGrid.innerHTML = '';
   for (const t of Themes.APP_THEMES) appGrid.append(themeCard('app', t.id, t.name, appPreview(t.vars)));
+  buildTerminalPicker();
+}
+
+/** Terminal-Vorschau neu aufbauen ("Passend zum Design" hängt vom App-Design ab). */
+function buildTerminalPicker() {
   const termGrid = $('#term-theme-grid');
   termGrid.innerHTML = '';
-  for (const t of Themes.TERMINAL_THEMES) termGrid.append(themeCard('term', t.id, t.name, terminalPreview(t.theme)));
+  for (const t of Themes.TERMINAL_THEMES) {
+    const colors = Themes.resolveTerminal(state.settings.appTheme, t.id);
+    termGrid.append(themeCard('term', t.id, t.name, terminalPreview(colors)));
+  }
+  syncThemeCards();
+}
+
+function syncThemeCards() {
+  const appId = Themes.appTheme(state.settings.appTheme).id;
+  const termId = Themes.terminalTheme(state.settings.terminalTheme).id;
+  $$('.theme-card').forEach((card) => {
+    card.classList.toggle('active', card.dataset.id === (card.dataset.kind === 'app' ? appId : termId));
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -972,10 +1005,7 @@ function syncSettingsDialog() {
   $('#set-font').value = s.fontSize;
   $('#set-font-value').textContent = s.fontSize;
   $('#set-history').checked = !!s.showHistory;
-  $$('.theme-card').forEach((card) => {
-    const active = card.dataset.kind === 'app' ? s.appTheme : s.terminalTheme;
-    card.classList.toggle('active', card.dataset.id === active);
-  });
+  syncThemeCards();
   $('#set-autoupdate').checked = !!s.autoUpdate;
 }
 
