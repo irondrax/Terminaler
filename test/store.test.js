@@ -1,0 +1,72 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { Store, MAX_HISTORY } = require('../src/main/store');
+
+const cipher = {
+  available: () => true,
+  encrypt: (s) => Buffer.from('enc:' + s).toString('base64'),
+  decrypt: (s) => Buffer.from(s, 'base64').toString().replace(/^enc:/, ''),
+};
+
+function tmpStore() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'terminaler-'));
+  return new Store(path.join(dir, 'data.json'), cipher);
+}
+
+test('Server speichern, Passwort verschlüsselt, Neuladen', () => {
+  const s = tmpStore();
+  const srv = s.saveServer({ host: '192.168.1.20', username: 'matthias', password: 'geheim', rememberPassword: true });
+  assert.strictEqual(srv.name, '192.168.1.20');
+  assert.strictEqual(srv.hasSavedPassword, true);
+  assert.strictEqual(srv.secret, undefined, 'Geheimnis darf nicht an die Oberfläche gehen');
+  const raw = fs.readFileSync(s.filePath, 'utf8');
+  assert.ok(!raw.includes('geheim'), 'Passwort darf nicht im Klartext gespeichert sein');
+  const s2 = new Store(s.filePath, cipher);
+  assert.strictEqual(s2.getServerSecret(srv.id), 'geheim');
+
+  // leer lassen = behalten
+  s2.saveServer({ id: srv.id, host: '192.168.1.20', username: 'matthias', name: 'Mint' });
+  assert.strictEqual(s2.getServerSecret(srv.id), 'geheim');
+  // '' = löschen
+  s2.saveServer({ id: srv.id, host: '192.168.1.20', username: 'matthias', password: '' });
+  assert.strictEqual(s2.getServerSecret(srv.id), null);
+});
+
+test('Pflichtfelder werden geprüft', () => {
+  const s = tmpStore();
+  assert.throws(() => s.saveServer({ host: '', username: 'x' }), /Adresse/);
+  assert.throws(() => s.saveServer({ host: 'x', username: '' }), /Benutzernamen/);
+});
+
+test('Verlauf: neueste zuerst, ohne Duplikate, mit Zähler und Favoriten', () => {
+  const s = tmpStore();
+  const id = s.saveServer({ host: 'h', username: 'u' }).id;
+  s.addHistory(id, 'ls');
+  s.addHistory(id, 'df -h');
+  s.addHistory(id, 'ls');
+  let h = s.getHistory(id);
+  assert.deepStrictEqual(h.map((x) => x.cmd), ['ls', 'df -h']);
+  assert.strictEqual(h[0].count, 2);
+  s.togglePin(id, 'df -h');
+  s.clearHistory(id);
+  h = s.getHistory(id);
+  assert.deepStrictEqual(h.map((x) => x.cmd), ['df -h']);
+  for (let i = 0; i < MAX_HISTORY + 20; i++) s.addHistory(id, 'cmd ' + i);
+  h = s.getHistory(id);
+  assert.strictEqual(h.length, MAX_HISTORY);
+  assert.ok(h.some((x) => x.cmd === 'df -h' && x.pinned), 'Favorit bleibt erhalten');
+});
+
+test('Bekannte Server und Einstellungen', () => {
+  const s = tmpStore();
+  s.setKnownHost('h', 22, 'SHA256:abc', 'ssh-ed25519');
+  assert.strictEqual(s.getKnownHost('h', 22).fingerprint, 'SHA256:abc');
+  assert.strictEqual(s.getKnownHost('h', 2222), null);
+  const st = s.setSettings({ fontSize: 99, evil: true });
+  assert.strictEqual(st.fontSize, 28);
+  assert.strictEqual(st.evil, undefined);
+});

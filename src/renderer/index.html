@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:">
+  <title>Terminaler</title>
+  <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Titelleiste -->
+    <header class="titlebar">
+      <div class="brand">
+        <img src="assets/icon.png" alt="" class="brand-logo">
+        <span class="brand-name">Terminaler</span>
+      </div>
+
+      <div class="session-info" id="session-info" hidden>
+        <span class="divider"></span>
+        <span class="status-dot" id="status-dot"></span>
+        <span class="session-name" id="session-name"></span>
+        <span class="session-sub" id="session-sub"></span>
+      </div>
+
+      <div class="titlebar-spacer"></div>
+
+      <div class="titlebar-actions">
+        <button class="tb-btn" id="btn-back" hidden title="Zur Serverübersicht">
+          <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>
+          <span>Übersicht</span>
+        </button>
+        <button class="tb-btn" id="btn-toggle-history" hidden title="Verlauf ein-/ausblenden">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+          <span>Verlauf</span>
+        </button>
+        <button class="tb-btn danger" id="btn-disconnect" hidden title="Verbindung trennen">
+          <svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+          <span>Trennen</span>
+        </button>
+        <button class="tb-btn icon-only" id="btn-settings" title="Einstellungen">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+      <div class="window-controls-space"></div>
+    </header>
+
+    <!-- Update-Hinweis -->
+    <div class="update-banner" id="update-banner" hidden>
+      <svg viewBox="0 0 24 24" class="ub-icon"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      <div class="ub-text">
+        <strong id="ub-title">Neue Version verfügbar</strong>
+        <span id="ub-detail"></span>
+      </div>
+      <div class="ub-progress" id="ub-progress" hidden><div id="ub-progress-bar"></div></div>
+      <button class="btn primary small" id="ub-action">Jetzt aktualisieren</button>
+      <button class="btn ghost small" id="ub-dismiss">Später</button>
+    </div>
+
+    <main>
+      <!-- Startseite: Serverliste -->
+      <section class="view" id="view-home">
+        <div class="home">
+          <div class="home-head">
+            <div>
+              <h1>Meine Server</h1>
+              <p class="muted">Klicke auf einen Server, um dich zu verbinden.</p>
+            </div>
+            <button class="btn primary" id="btn-add-server">
+              <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+              Server hinzufügen
+            </button>
+          </div>
+
+          <div class="server-grid" id="server-grid"></div>
+
+          <div class="empty" id="empty-state" hidden>
+            <div class="empty-icon">
+              <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+            </div>
+            <h2>Noch kein Server eingerichtet</h2>
+            <p class="muted">In drei Schritten bist du verbunden:</p>
+            <ol class="steps">
+              <li>
+                <span class="step-num">1</span>
+                <div>
+                  <strong>SSH auf dem Server einschalten</strong>
+                  <p>Öffne auf deinem Linux-Mint-Server ein Terminal und gib ein:</p>
+                  <code class="copyable" data-copy="sudo apt install openssh-server">sudo apt install openssh-server</code>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">2</span>
+                <div>
+                  <strong>Adresse herausfinden</strong>
+                  <p>Gib auf dem Server <code class="copyable" data-copy="hostname -I">hostname -I</code> ein, oder lass Terminaler im Netzwerk suchen.</p>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">3</span>
+                <div>
+                  <strong>Server hier hinzufügen</strong>
+                  <p>Adresse, Benutzername und Passwort eintragen und fertig.</p>
+                </div>
+              </li>
+            </ol>
+            <button class="btn primary large" id="btn-add-first">
+              <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+              Ersten Server hinzufügen
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Terminal-Ansicht -->
+      <section class="view" id="view-session" hidden>
+        <div class="session-main">
+          <div class="terminal-wrap" id="terminal-wrap">
+            <div id="terminal"></div>
+
+            <div class="overlay" id="overlay" hidden>
+              <div class="overlay-card">
+                <div class="spinner" id="overlay-spinner"></div>
+                <div class="overlay-icon" id="overlay-icon" hidden></div>
+                <h2 id="overlay-title">Verbinde …</h2>
+                <p id="overlay-detail" class="muted"></p>
+                <div class="overlay-actions" id="overlay-actions"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="commandbar" id="commandbar">
+            <div class="suggestions" id="suggestions" hidden></div>
+            <div class="cmd-field">
+              <span class="cmd-prompt">›</span>
+              <input id="cmd-input" type="text" autocomplete="off" spellcheck="false"
+                     placeholder="Befehl eingeben und Enter drücken  ·  ↑ ↓ für frühere Befehle">
+            </div>
+            <button class="btn secondary" id="cmd-stop" title="Laufenden Befehl abbrechen (Strg+C)">
+              <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+              Stopp
+            </button>
+            <button class="btn primary" id="cmd-send" title="Befehl ausführen (Enter)">
+              <svg viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>
+              Ausführen
+            </button>
+          </div>
+        </div>
+
+        <aside class="history-panel" id="history-panel">
+          <div class="panel-head">
+            <h2>Verlauf</h2>
+            <span class="badge" id="history-count">0</span>
+          </div>
+          <div class="search">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="history-search" type="search" placeholder="Befehle durchsuchen" spellcheck="false">
+          </div>
+          <div class="history-list" id="history-list"></div>
+          <p class="panel-hint">Klick = in die Befehlszeile übernehmen<br>Doppelklick oder ▶ = sofort ausführen</p>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <!-- Dialog: Server hinzufügen / bearbeiten -->
+  <dialog id="dlg-server" class="dialog">
+    <form method="dialog" id="form-server" autocomplete="off">
+      <div class="dlg-head">
+        <h2 id="dlg-server-title">Server hinzufügen</h2>
+        <button type="button" class="icon-btn" data-close title="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="dlg-body">
+        <label class="field">
+          <span>Name <em>(frei wählbar)</em></span>
+          <input name="displayName" placeholder="z. B. Mein Mint-Server" maxlength="60">
+        </label>
+
+        <label class="field">
+          <span>Adresse des Servers</span>
+          <div class="input-row">
+            <input name="host" placeholder="z. B. 192.168.178.20" required spellcheck="false">
+            <button type="button" class="btn secondary" id="btn-scan">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              Im Netzwerk suchen
+            </button>
+          </div>
+          <small class="muted">Tipp: Auf dem Server zeigt <code>hostname -I</code> die Adresse an.</small>
+        </label>
+
+        <div class="scan-box" id="scan-box" hidden>
+          <div class="scan-status" id="scan-status"></div>
+          <div class="scan-results" id="scan-results"></div>
+        </div>
+
+        <label class="field">
+          <span>Benutzername</span>
+          <input name="username" placeholder="dein Benutzername auf dem Server" required spellcheck="false" autocapitalize="off">
+        </label>
+
+        <div class="auth-password" id="auth-password">
+          <label class="field">
+            <span>Passwort</span>
+            <div class="input-row password-row">
+              <input name="password" type="password" placeholder="Passwort des Benutzers">
+              <button type="button" class="icon-btn reveal" data-reveal title="Passwort anzeigen"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            </div>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="rememberPassword" checked>
+            <span>Passwort merken <em class="muted" id="remember-hint">(verschlüsselt mit deinem Windows-Konto)</em></span>
+          </label>
+        </div>
+
+        <details class="advanced" id="advanced">
+          <summary>Erweitert</summary>
+          <div class="advanced-body">
+            <label class="field small">
+              <span>Port</span>
+              <input name="port" type="number" min="1" max="65535" value="22">
+            </label>
+            <div class="field">
+              <span>Anmeldung mit</span>
+              <div class="segmented" id="auth-type">
+                <button type="button" data-value="password" class="active">Passwort</button>
+                <button type="button" data-value="key">Schlüsseldatei</button>
+              </div>
+            </div>
+            <label class="field" id="auth-key" hidden>
+              <span>Schlüsseldatei</span>
+              <div class="input-row">
+                <input name="keyPath" placeholder="z. B. C:\Users\…\.ssh\id_ed25519" spellcheck="false">
+                <button type="button" class="btn secondary" id="btn-pick-key">Auswählen …</button>
+              </div>
+            </label>
+          </div>
+        </details>
+
+        <p class="form-error" id="server-error" hidden></p>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn danger-ghost" id="btn-delete-server" hidden>Löschen</button>
+        <div class="grow"></div>
+        <button type="button" class="btn ghost" data-close>Abbrechen</button>
+        <button type="submit" class="btn secondary" value="save">Speichern</button>
+        <button type="submit" class="btn primary" value="connect">Speichern &amp; verbinden</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Dialog: Passwort abfragen -->
+  <dialog id="dlg-password" class="dialog narrow">
+    <form method="dialog" id="form-password">
+      <div class="dlg-head">
+        <h2 id="pw-title">Passwort eingeben</h2>
+      </div>
+      <div class="dlg-body">
+        <p class="form-error" id="pw-error" hidden></p>
+        <p class="muted" id="pw-text"></p>
+        <label class="field">
+          <span id="pw-label">Passwort</span>
+          <div class="input-row password-row">
+            <input name="password" type="password" required autofocus>
+            <button type="button" class="icon-btn reveal" data-reveal title="Passwort anzeigen"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
+        </label>
+        <label class="check" id="pw-remember-row">
+          <input type="checkbox" name="remember" checked>
+          <span>Passwort merken</span>
+        </label>
+      </div>
+      <div class="dlg-foot">
+        <div class="grow"></div>
+        <button type="button" class="btn ghost" data-cancel>Abbrechen</button>
+        <button type="submit" class="btn primary" value="ok">Verbinden</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Dialog: Server-Fingerabdruck bestätigen -->
+  <dialog id="dlg-hostkey" class="dialog narrow">
+    <div class="dlg-head">
+      <h2 id="hk-title">Neuer Server</h2>
+    </div>
+    <div class="dlg-body">
+      <div class="hk-badge" id="hk-badge"></div>
+      <p id="hk-text"></p>
+      <div class="fingerprint">
+        <span class="muted">Fingerabdruck des Servers</span>
+        <code id="hk-fp"></code>
+      </div>
+      <p class="muted small" id="hk-help"></p>
+    </div>
+    <div class="dlg-foot">
+      <div class="grow"></div>
+      <button type="button" class="btn ghost" id="hk-cancel">Abbrechen</button>
+      <button type="button" class="btn primary" id="hk-trust">Vertrauen &amp; verbinden</button>
+    </div>
+  </dialog>
+
+  <!-- Dialog: Einstellungen -->
+  <dialog id="dlg-settings" class="dialog">
+    <div class="dlg-head">
+      <h2>Einstellungen</h2>
+      <button type="button" class="icon-btn" data-close title="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="dlg-body settings">
+      <section>
+        <h3>Darstellung</h3>
+        <div class="setting-row">
+          <div>
+            <strong>Schriftgröße im Terminal</strong>
+            <p class="muted">Auch mit Strg + Mausrad änderbar.</p>
+          </div>
+          <div class="range">
+            <input type="range" id="set-font" min="11" max="24" step="1">
+            <span id="set-font-value">15</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>Befehlszeile unter dem Terminal</strong>
+            <p class="muted">Eingabefeld mit Vorschlägen aus dem Verlauf.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="set-commandbar"><span></span></label>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>Verlauf-Seitenleiste anzeigen</strong>
+            <p class="muted">Liste aller bisherigen Befehle rechts neben dem Terminal.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="set-history"><span></span></label>
+        </div>
+      </section>
+
+      <section>
+        <h3>Verlauf</h3>
+        <div class="setting-row">
+          <div>
+            <strong>Verlauf löschen</strong>
+            <p class="muted">Entfernt alle gespeicherten Befehle (Favoriten bleiben erhalten).</p>
+          </div>
+          <button class="btn secondary" id="set-clear-history">Verlauf löschen</button>
+        </div>
+      </section>
+
+      <section>
+        <h3>Updates</h3>
+        <div class="setting-row">
+          <div>
+            <strong>Automatisch nach Updates suchen</strong>
+            <p class="muted">Beim Start wird geprüft, ob es eine neue Version gibt.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="set-autoupdate"><span></span></label>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>Installierte Version: <span id="set-version">–</span></strong>
+            <p class="muted" id="set-update-status">Updates kommen direkt von github.com/irondrax/Terminaler.</p>
+          </div>
+          <button class="btn secondary" id="set-check-update">
+            <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+            Nach Updates suchen
+          </button>
+        </div>
+      </section>
+    </div>
+  </dialog>
+
+  <!-- Dialog: Bestätigung -->
+  <dialog id="dlg-confirm" class="dialog narrow">
+    <div class="dlg-head"><h2 id="cf-title"></h2></div>
+    <div class="dlg-body"><p id="cf-text"></p></div>
+    <div class="dlg-foot">
+      <div class="grow"></div>
+      <button type="button" class="btn ghost" id="cf-cancel">Abbrechen</button>
+      <button type="button" class="btn danger" id="cf-ok">OK</button>
+    </div>
+  </dialog>
+
+  <!-- Kontextmenü im Terminal -->
+  <div class="context-menu" id="context-menu" hidden>
+    <button data-action="copy">Kopieren <kbd>Strg+C</kbd></button>
+    <button data-action="paste">Einfügen <kbd>Strg+V</kbd></button>
+    <button data-action="selectAll">Alles markieren</button>
+    <hr>
+    <button data-action="clear">Terminal leeren</button>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+
+  <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="../../node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
+  <script src="history-capture.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
