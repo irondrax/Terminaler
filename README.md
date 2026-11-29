@@ -3,6 +3,8 @@
 Ein einfacher SSH-Client für **Windows 11**, mit dem du dich mit deinem Linux-Server im Heimnetz verbindest (z. B. Linux Mint).
 Ohne Vorkenntnisse nutzbar: Server einmal eintragen und danach mit einem Klick verbinden.
 
+Fürs Handy gibt es **[Terminaler Mobile](#terminaler-mobile-android)**, die Android-Version mit Verlauf, Favoriten und denselben Designs.
+
 ![Terminal mit Verlauf](docs/terminal.png)
 
 ## Funktionen
@@ -66,6 +68,51 @@ Terminaler legt eine Verknüpfung auf dem Desktop und im Startmenü an.
 
 Deine Daten (Server, Verlauf, Einstellungen) liegen unter `%APPDATA%\Terminaler\terminaler-data.json`.
 
+## Terminaler Mobile (Android)
+
+<p>
+  <img src="docs/android/home.png" width="24%" alt="Serverliste">
+  <img src="docs/android/terminal.png" width="24%" alt="Terminal mit Befehlszeile">
+  <img src="docs/android/verlauf.png" width="24%" alt="Verlauf">
+  <img src="docs/android/einstellungen.png" width="24%" alt="Einstellungen">
+</p>
+
+Die Android-Version funktioniert wie am PC und ist für die Bedienung mit dem Finger gemacht.
+
+- **Server mit einem Tipp verbinden:** Adresse, Benutzername und Passwort einmal eintragen. Das Passwort wird verschlüsselt im Android-Schlüsselspeicher abgelegt.
+- **Im WLAN suchen:** „Adresse unbekannt? Im WLAN suchen“ findet Server im selben Netz.
+- **Befehlszeile statt Fummelei:** Befehle tippst du unten in ein normales Eingabefeld und schickst sie mit ➤ ab. Darüber stehen passende **Vorschläge aus dem Verlauf**, ein Tipp übernimmt sie.
+- **Tastenleiste:** `Esc`, `Tab`, `Strg`, Pfeiltasten, `/ - | ~` und ein roter **Stopp**-Knopf (bricht den laufenden Befehl ab, wie `Strg+C`).
+- **Verlauf** (Uhr-Symbol oben): alle bisherigen Befehle mit Suche. Antippen übernimmt den Befehl in die Befehlszeile, ▶ führt ihn sofort aus, ★ macht ihn zum Favoriten. Passwörter landen nie im Verlauf.
+- **Programme wie `nano`, `htop` oder `less`** funktionieren: Die App schaltet dafür automatisch auf **Direkteingabe** um (jede Taste geht sofort an den Server). Mit dem Knopf links neben dem Eingabefeld schaltest du auch selbst um.
+- **Passwortabfragen** (z. B. bei `sudo`) erkennt die App: Das Eingabefeld wird gelb, die Eingabe ist verdeckt und wird nicht gespeichert.
+- **Gesten:** Wischen scrollt durch die Ausgabe, zwei Finger ändern die Schriftgröße, langes Drücken öffnet „Text kopieren“.
+- **Verbindung bleibt offen,** wenn du kurz in eine andere App wechselst (mit Benachrichtigung und „Trennen“-Knopf).
+- **Designs:** Nachtblau, Polarlicht und Tag, dazu die Terminal-Farben Klassisch, Neon und Retro-Grün, wie am PC.
+- **Automatische Updates:** Beim Start schaut die App auf GitHub nach einer neuen Version und installiert sie auf Knopfdruck.
+
+### Installation
+
+1. Öffne auf dem Handy die [Releases-Seite](https://github.com/irondrax/Terminaler/releases) und lade bei **Terminaler Mobile** die Datei `Terminaler-Mobile-x.y.z.apk` herunter.
+2. Öffne die Datei. Android fragt beim ersten Mal, ob der Browser Apps installieren darf: **Zulassen**, dann **Installieren**.
+3. Server hinzufügen (wie oben bei „SSH auf dem Linux-Mint-Server einschalten“ beschrieben) und lostippen.
+
+Voraussetzung: Android 8 oder neuer. Handy und Server müssen im selben WLAN sein.
+
+### Bedienung
+
+| Aktion | So geht's |
+| --- | --- |
+| Befehl ausführen | Unten eintippen, dann ➤ oder die Enter-Taste der Tastatur |
+| Früheren Befehl wiederholen | Vorschlag über der Befehlszeile antippen, `↑` in der Tastenleiste oder Verlauf (Uhr-Symbol) → ▶ |
+| Laufenden Befehl abbrechen | **Stopp** in der Tastenleiste |
+| Namen vervollständigen | Anfang tippen, dann **Tab** |
+| Strg-Kombination (z. B. `Strg+X` in nano) | **Strg** antippen, dann die Taste |
+| Text kopieren | Lange aufs Terminal drücken oder ⋮ → Text kopieren |
+| Einfügen | Lange ins Eingabefeld drücken oder ⋮ → Einfügen |
+| Schrift größer/kleiner | Mit zwei Fingern ziehen oder ⋮ → Schrift größer/kleiner |
+| Verbindung trennen | Pfeil oben links oder ⋮ → Trennen |
+
 ## Neue Version veröffentlichen (für Entwickler)
 
 Updates kommen aus den GitHub-Releases dieses Repositorys. So veröffentlichst du eine neue Version:
@@ -81,6 +128,21 @@ Alternativ: Version in `package.json` erhöhen, committen und ein passendes Tag 
 
 > Die Update-Funktion setzt voraus, dass das Repository **öffentlich** ist, damit die App die Releases ohne Anmeldung lesen kann.
 
+### Android-Version veröffentlichen
+
+1. Einmalig zwei Secrets anlegen (GitHub → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**):
+   - `ANDROID_KEYSTORE_BASE64`: der Signaturschlüssel, Base64-kodiert
+   - `ANDROID_KEYSTORE_PASSWORD`: sein Passwort
+
+   Einen neuen Schlüssel erzeugst du mit
+   `keytool -genkeypair -keystore terminaler.keystore -storetype PKCS12 -alias terminaler -keyalg RSA -keysize 4096 -validity 36500`
+   und kodierst ihn mit `base64 -w0 terminaler.keystore`. **Den Schlüssel gut aufheben:** Updates lassen sich nur mit demselben Schlüssel installieren.
+2. **Actions** → **Android-Version veröffentlichen** → **Run workflow** → Versionsnummer eintragen (z. B. `1.0.1`).
+
+Der Workflow setzt die Version in `android/gradle.properties`, testet, baut die APK und veröffentlicht sie als Release `android-v1.0.1`.
+Dieses Release wird nicht als „neuestes“ markiert, damit die Windows-Version weiterhin ihre eigenen Updates findet.
+Jeder Push mit Änderungen an der App baut außerdem eine Test-APK (Workflow **Android**, unter „Artifacts“).
+
 ### Lokal entwickeln
 
 ```bash
@@ -95,3 +157,12 @@ Aufbau:
 - `src/main/`: Hauptprozess (SSH-Verbindung, Datenablage, Netzwerksuche, Updates)
 - `src/preload.js`: sichere Brücke zur Oberfläche
 - `src/renderer/`: Oberfläche (HTML/CSS/JS, Terminal mit xterm.js)
+- `android/`: Terminaler Mobile (Kotlin, Jetpack Compose; Terminal mit xterm.js in einer WebView, SSH mit JSch).
+  Befehlserkennung (`history-capture.js`) und Farbdesigns (`themes.js`) teilt sie sich mit der Desktop-Version.
+
+```bash
+cd android
+./gradlew testDebugUnitTest   # Tests (inkl. echter SSH-Verbindung gegen einen Test-Server)
+./gradlew assembleDebug       # Test-APK: app/build/outputs/apk/debug/
+./gradlew recordRoborazziDebug --tests '*ScreenshotTest*'   # Bildschirmfotos für docs/android/
+```

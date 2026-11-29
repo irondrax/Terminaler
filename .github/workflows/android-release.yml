@@ -1,0 +1,132 @@
+name: Android-Version veröffentlichen
+
+# Baut Terminaler Mobile (APK) und veröffentlicht sie als GitHub-Release mit dem Tag android-vX.Y.Z.
+# Die App findet neue Versionen automatisch über ihre Update-Funktion.
+# Das Release wird NICHT als "latest" markiert, damit die Desktop-Version weiterhin ihre eigenen Updates findet.
+#
+# Starten:
+#   GitHub → Actions → "Android-Version veröffentlichen" → "Run workflow" → Versionsnummer eintragen (z. B. 1.0.1)
+#
+# Benötigte Secrets (Settings → Secrets and variables → Actions):
+#   ANDROID_KEYSTORE_BASE64    Signaturschlüssel (keystore, Base64-kodiert)
+#   ANDROID_KEYSTORE_PASSWORD  Passwort des Signaturschlüssels
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Neue Versionsnummer, z. B. 1.0.1 (leer lassen = Version aus android/gradle.properties)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signaturschlüssel prüfen
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Die Secrets ANDROID_KEYSTORE_BASE64 und ANDROID_KEYSTORE_PASSWORD fehlen. Siehe README, Abschnitt \"Android-Version veröffentlichen\"."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/release.keystore
+
+      - name: Git-Benutzer einrichten
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Versionsnummer setzen
+        if: inputs.version != ''
+        env:
+          NEW_VERSION: ${{ inputs.version }}
+        run: |
+          NEW_VERSION="${NEW_VERSION#v}"
+          if ! [[ "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Ungültige Versionsnummer '$NEW_VERSION'. Bitte im Format 1.2.3 angeben."
+            exit 1
+          fi
+          sed -i "s/^terminalerVersion=.*/terminalerVersion=$NEW_VERSION/" android/gradle.properties
+          if ! git diff --quiet; then
+            git commit -am "Android-Version $NEW_VERSION"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Version prüfen und Tag anlegen
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          VERSION=$(grep '^terminalerVersion=' android/gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION"
+          TAG="android-v$VERSION"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            # Ohne neue Versionsnummer gestartet = dieselbe Version neu bauen und ersetzen.
+            if [[ -n "$INPUT_VERSION" ]]; then
+              echo "::error::Version $VERSION wurde schon veröffentlicht. Bitte eine höhere Versionsnummer eintragen."
+              exit 1
+            fi
+            echo "Version $VERSION existiert bereits und wird neu gebaut."
+          else
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi
+
+      - name: Tests und APK bauen
+        working-directory: android
+        env:
+          TERMINALER_KEYSTORE: release.keystore
+          TERMINALER_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew testDebugUnitTest assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "../Terminaler-Mobile-${{ steps.version.outputs.version }}.apk"
+
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          TAG="android-v$VERSION"
+          # Vorhandenes Release zu diesem Tag entfernen (z. B. bei erneutem Bauen)
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id"); do
+            echo "Entferne altes Release $id"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done
+          NOTES=$(printf '%s\n' \
+            "## Installation auf dem Handy" \
+            "" \
+            "1. **Terminaler-Mobile-$VERSION.apk** auf dem Android-Handy herunterladen und öffnen." \
+            "2. Falls Android fragt: Installation aus dieser Quelle **zulassen**." \
+            "" \
+            "Bereits installiert? Terminaler Mobile bietet das Update beim nächsten Start automatisch an.")
+          gh release create "$TAG" "Terminaler-Mobile-$VERSION.apk" \
+            --title "Terminaler Mobile $VERSION" --notes "$NOTES" --latest=false
+
+      - name: Signaturschlüssel entfernen
+        if: always()
+        run: rm -f android/release.keystore
