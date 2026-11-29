@@ -91,3 +91,20 @@ test('Alte Einstellungen (z. B. showCommandBar) werden beim Laden entfernt', () 
   assert.strictEqual(s2.getSettings().showCommandBar, undefined);
   assert.strictEqual(s2.getSettings().fontSize, 18);
 });
+
+test('Verzögertes Speichern bündelt Änderungen und blockiert nicht', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'terminaler-'));
+  const file = path.join(dir, 'data.json');
+  const s = new Store(file, cipher, { saveDelay: 30 });
+  const id = s.saveServer({ host: 'h', username: 'u' }).id;
+  for (let i = 0; i < 200; i++) s.addHistory(id, 'cmd ' + i);
+  assert.ok(!fs.existsSync(file), 'noch nicht geschrieben (gebündelt)');
+  await new Promise((r) => setTimeout(r, 150));
+  const reloaded = new Store(file, cipher);
+  assert.strictEqual(reloaded.getHistory(id).length, 200);
+
+  // flushSync schreibt sofort (beim Beenden der App)
+  s.addHistory(id, 'letzter Befehl');
+  s.flushSync();
+  assert.strictEqual(new Store(file, cipher).getHistory(id)[0].cmd, 'letzter Befehl');
+});

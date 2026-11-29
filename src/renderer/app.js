@@ -1,6 +1,6 @@
 'use strict';
 
-/* global Terminal, FitAddon, WebLinksAddon, HistoryCapture */
+/* global Terminal, FitAddon, WebLinksAddon, WebglAddon, HistoryCapture, MouseEdit, Themes */
 
 (() => {
 
@@ -377,15 +377,57 @@ term.loadAddon(fitAddon);
 term.loadAddon(new WebLinksAddon.WebLinksAddon((ev, uri) => window.open(uri, '_blank')));
 term.open($('#terminal'));
 
+let remoteSize = '';
+let remoteResizeTimer = null;
+
 function fitTerminal() {
   if ($('#view-session').hidden) return;
   try {
     fitAddon.fit();
   } catch (_) { /* noch nicht sichtbar */ }
-  if (state.connected) api.ssh.resize(term.cols, term.rows);
+  if (!state.connected) return;
+  // Beim Ziehen am Fensterrand nicht jede Zwischengröße an den Server schicken
+  // (jede Größenänderung lässt Programme wie htop den ganzen Bildschirm neu zeichnen).
+  const size = term.cols + 'x' + term.rows;
+  if (size === remoteSize) return;
+  clearTimeout(remoteResizeTimer);
+  remoteResizeTimer = setTimeout(() => {
+    remoteSize = term.cols + 'x' + term.rows;
+    if (state.connected) api.ssh.resize(term.cols, term.rows);
+  }, 80);
 }
 
-new ResizeObserver(() => fitTerminal()).observe($('#terminal-wrap'));
+let fitQueued = false;
+function scheduleFit() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => {
+    fitQueued = false;
+    fitTerminal();
+  });
+}
+
+new ResizeObserver(scheduleFit).observe($('#terminal-wrap'));
+
+// GPU-Darstellung (WebGL), wenn die Grafikkarte das kann – sonst bleibt die normale Darstellung.
+function enableGpuRenderer() {
+  if (!state.info.gpu || state.gpuRenderer) return;
+  const script = document.createElement('script');
+  script.src = '../../node_modules/@xterm/addon-webgl/lib/addon-webgl.js';
+  script.onload = () => {
+    try {
+      const webgl = new WebglAddon.WebglAddon();
+      webgl.onContextLoss(() => {
+        // Grafiktreiber neu gestartet o. Ä.: zurück zur normalen Darstellung
+        webgl.dispose();
+        state.gpuRenderer = null;
+      });
+      term.loadAddon(webgl);
+      state.gpuRenderer = webgl;
+    } catch (_) { /* WebGL nicht verfügbar – normale Darstellung bleibt */ }
+  };
+  document.head.append(script);
+}
 
 // Tastenkürzel: Strg+C kopiert, wenn etwas markiert ist; Strg+V fügt ein.
 term.attachCustomKeyEventHandler((e) => {
@@ -520,11 +562,27 @@ function finishCapture() {
   if (cmd) addToHistory(cmd);
 }
 
-api.ssh.onData((data) => term.write(data, () => {
-  if (!pendingCapture) return;
-  const buf = term.buffer.active;
-  if (buf.type === 'alternate' || HistoryCapture.logicalLineStart(buf) !== pendingCapture.y) finishCapture();
-}));
+let ackBytes = 0;
+let ackTimer = null;
+function sendAck() {
+  ackTimer = null;
+  if (ackBytes) api.ssh.ack(ackBytes);
+  ackBytes = 0;
+}
+
+api.ssh.onData((data) => {
+  const len = data.length;
+  term.write(data, () => {
+    // Dem Hauptprozess melden, dass die Daten angezeigt wurden (gebündelt)
+    ackBytes += len;
+    if (ackBytes >= 128 * 1024) sendAck();
+    else if (!ackTimer) ackTimer = setTimeout(sendAck, 20);
+
+    if (!pendingCapture) return;
+    const buf = term.buffer.active;
+    if (buf.type === 'alternate' || HistoryCapture.logicalLineStart(buf) !== pendingCapture.y) finishCapture();
+  });
+});
 
 api.ssh.onClosed((reason) => {
   if (state.connecting) return; // gehört zu einer alten Verbindung
@@ -638,6 +696,8 @@ async function connectTo(server, extra = {}) {
 
   if (r.ok) {
     state.connected = true;
+    remoteSize = term.cols + 'x' + term.rows; // mit dieser Größe wurde die Sitzung geöffnet
+    enableGpuRenderer();
     updateSessionButtons();
     hideOverlay();
     fitTerminal();
@@ -789,10 +849,12 @@ async function addToHistory(cmd) {
   renderHistory();
 }
 
+const HISTORY_RENDER_LIMIT = 150;
+
 function renderHistory() {
   const q = $('#history-search').value.trim().toLowerCase();
-  const list = $('#history-list');
-  list.innerHTML = '';
+  const target = $('#history-list');
+  const list = document.createDocumentFragment();
   const items = state.history.filter((h) => !q || h.cmd.toLowerCase().includes(q));
   $('#history-count').textContent = state.history.length;
 
@@ -803,7 +865,6 @@ function renderHistory() {
     list.append(el('div', { class: 'history-empty' },
       q ? 'Keine passenden Befehle gefunden.'
         : 'Hier erscheinen alle Befehle, die du eingibst. So musst du nichts zweimal tippen.'));
-    return;
   }
   if (pinned.length) {
     list.append(el('div', { class: 'history-section fav' }, '★ Favoriten'));
@@ -811,8 +872,13 @@ function renderHistory() {
   }
   if (recent.length) {
     list.append(el('div', { class: 'history-section' }, 'Zuletzt verwendet'));
-    recent.forEach((h) => list.append(historyItem(h)));
+    recent.slice(0, HISTORY_RENDER_LIMIT).forEach((h) => list.append(historyItem(h)));
+    if (recent.length > HISTORY_RENDER_LIMIT) {
+      list.append(el('div', { class: 'history-more' },
+        `… und ${recent.length - HISTORY_RENDER_LIMIT} ältere Befehle. Nutze die Suche, um sie zu finden.`));
+    }
   }
+  target.replaceChildren(list);
 }
 
 function historyItem(h) {
@@ -856,7 +922,11 @@ function historyItem(h) {
   return item;
 }
 
-$('#history-search').addEventListener('input', renderHistory);
+let historySearchTimer = null;
+$('#history-search').addEventListener('input', () => {
+  clearTimeout(historySearchTimer);
+  historySearchTimer = setTimeout(renderHistory, 60);
+});
 
 $('#btn-toggle-history').addEventListener('click', () => {
   applySettings({ showHistory: !state.settings.showHistory });
@@ -1213,6 +1283,7 @@ $('#ub-dismiss').addEventListener('click', () => {
 (async function init() {
   const [info, settings] = await Promise.all([api.appInfo(), api.settings.get()]);
   state.info = info;
+  if (info.e2e) window.__terminaler = { term }; // Zugriff für automatische Tests
   state.settings = settings;
   buildThemePickers();
   applyLayoutSettings();

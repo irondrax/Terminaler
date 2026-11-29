@@ -20,6 +20,7 @@
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-web-links": "0.12.0",
+    "@xterm/addon-webgl": "0.19.0",
     "@xterm/xterm": "6.0.0",
     "electron-updater": "6.8.11",
     "ssh2": "1.17.0"
@@ -39,7 +40,15 @@
     "files": [
       "src/**/*",
       "package.json",
-      "node_modules/**/*"
+      "node_modules/**/*",
+      "!**/*.map",
+      "!**/*.{md,markdown,ts,mts,cts}",
+      "!**/*.mjs",
+      "!**/{test,tests,docs,example,examples,benchmark,typings}/**",
+      "!**/*.{c,cc,cpp,h,gyp,gypi,o,obj,lib,exp,pdb,iobj,ipdb,tlog}",
+      "!node_modules/{nan,buildcheck,cpu-features}/**",
+      "!node_modules/ssh2/lib/protocol/crypto/**/{build,src}/**",
+      "!node_modules/ssh2/install.js"
     ],
     "npmRebuild": false,
     "win": {
@@ -69,6 +78,10 @@
         "repo": "Terminaler",
         "releaseType": "draft"
       }
+    ],
+    "electronLanguages": [
+      "de",
+      "en-US"
     ]
   }
 }

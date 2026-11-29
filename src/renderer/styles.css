@@ -637,6 +637,12 @@ body.resizing .xterm { pointer-events: none; }
 .icon-btn.run:hover { color: var(--success); }
 .icon-btn.del:hover { color: var(--danger); }
 
+.history-more {
+  margin: 8px 10px 4px;
+  font-size: 12px;
+  color: var(--text-faint);
+  text-align: center;
+}
 .history-empty {
   margin: 20px 10px;
   padding: 18px;

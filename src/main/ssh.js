@@ -129,6 +129,8 @@ class SshSession {
 
       client.on('ready', () => {
         ready = true;
+        // Tastendrücke sofort senden statt sie zu sammeln (Nagle-Algorithmus aus) – spart ~40 ms pro Taste.
+        client.setNoDelay(true);
         client.shell({ term: 'xterm-256color', cols, rows }, (err, stream) => {
           if (err) {
             client.end();
@@ -204,6 +206,15 @@ class SshSession {
 
   write(data) {
     if (this.stream && !this.closed) this.stream.write(data);
+  }
+
+  /** Server-Ausgabe kurz anhalten/fortsetzen (Gegendruck, wenn die Anzeige nicht hinterherkommt). */
+  pause() {
+    if (this.stream && !this.closed) this.stream.pause();
+  }
+
+  resume() {
+    if (this.stream && !this.closed) this.stream.resume();
   }
 
   resize(cols, rows) {

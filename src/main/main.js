@@ -3,11 +3,19 @@
 const path = require('path');
 const fs = require('fs');
 const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, safeStorage, Menu, nativeTheme } = require('electron');
-const { utils: sshUtils } = require('ssh2');
 
 const { Store } = require('./store');
-const { SshSession, friendlyError } = require('./ssh');
-const { scanNetwork } = require('./scanner');
+// SSH-Bibliothek und Netzwerksuche erst laden, wenn sie gebraucht werden (schnellerer Start)
+const lazy = (load) => { let m; return () => (m || (m = load())); };
+const sshModule = lazy(() => require('./ssh'));
+const sshUtils = lazy(() => require('ssh2').utils);
+const scannerModule = lazy(() => require('./scanner'));
+
+// Ausgabe-Steuerung: Daten gebündelt an die Oberfläche schicken und den Server bremsen,
+// wenn die Anzeige mehr als HIGH_WATER Bytes im Rückstand ist.
+const HIGH_WATER = 1024 * 1024;
+const LOW_WATER = 256 * 1024;
+const MAX_CHUNK = 256 * 1024;
 const updater = require('./updater');
 const Themes = require('../renderer/themes');
 
@@ -22,6 +30,7 @@ let win = null;
 let store = null;
 let session = null; // aktuelle SSH-Sitzung
 let connecting = null; // Sitzung, die gerade aufgebaut wird
+let flow = null; // Gegendruck-Zustand der aktuellen Sitzung
 let sessionSeq = 0;
 let allowQuit = false;
 const pendingHostKeys = new Map();
@@ -101,7 +110,7 @@ app.whenReady().then(() => {
     available: () => safeStorage.isEncryptionAvailable(),
     encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
     decrypt: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')),
-  });
+  }, { saveDelay: 400 });
 
   updater.init((status) => send('update:status', status));
   registerIpc();
@@ -113,6 +122,9 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => {
+  if (store) store.flushSync(); // noch nicht gespeicherte Änderungen sicher schreiben
+});
 
 // ---------------------------------------------------------------------------
 
@@ -132,6 +144,18 @@ function registerIpc() {
     version: app.getVersion(),
     packaged: app.isPackaged,
     canEncrypt: safeStorage.isEncryptionAvailable(),
+    e2e: process.env.TERMINALER_E2E === '1', // nur für automatische Tests
+    // Grafikkarte nutzbar? Dann zeichnet das Terminal per WebGL (deutlich schneller bei viel Ausgabe).
+    gpu: (() => {
+      const forced = process.env.TERMINALER_RENDERER;
+      if (forced === 'webgl' || forced === 'dom') return forced === 'webgl';
+      try {
+        const st = app.getGPUFeatureStatus();
+        return st.webgl2 === 'enabled' || st.webgl === 'enabled';
+      } catch (_) {
+        return false;
+      }
+    })(),
   }));
 
   // --- Server ---
@@ -152,7 +176,7 @@ function registerIpc() {
   // --- Netzwerksuche ---
   ipcMain.handle('scan:start', async () => {
     try {
-      const results = await scanNetwork({
+      const results = await scannerModule().scanNetwork({
         onProgress: (done, total) => send('scan:progress', { done, total }),
       });
       return { ok: true, results };
@@ -165,6 +189,14 @@ function registerIpc() {
   ipcMain.handle('ssh:connect', (_e, args) => connect(args));
   ipcMain.on('ssh:write', (_e, data) => {
     if (session && typeof data === 'string') session.write(data);
+  });
+  ipcMain.on('ssh:ack', (_e, bytes) => {
+    if (!flow || typeof bytes !== 'number') return;
+    flow.unacked = Math.max(0, flow.unacked - bytes);
+    if (flow.paused && flow.unacked < LOW_WATER) {
+      flow.paused = false;
+      if (session) session.resume();
+    }
   });
   ipcMain.on('ssh:resize', (_e, { cols, rows }) => {
     if (session) session.resize(cols, rows);
@@ -240,7 +272,7 @@ async function connect(args) {
     } catch (_) {
       return { ok: false, error: { title: 'Schlüsseldatei nicht gefunden', detail: server.keyPath } };
     }
-    const parsed = sshUtils.parseKey(keyData, args.passphrase || undefined);
+    const parsed = sshUtils().parseKey(keyData, args.passphrase || undefined);
     if (parsed instanceof Error) {
       if (/passphrase/i.test(parsed.message)) {
         return {
@@ -264,10 +296,38 @@ async function connect(args) {
   }
 
   if (mySeq !== sessionSeq) return { ok: false, aborted: true };
+  const { SshSession, friendlyError } = sshModule();
+
+  // Mehrere kleine Datenpakete, die kurz hintereinander kommen, als ein Paket weitergeben.
+  const myFlow = { unacked: 0, paused: false };
+  let chunks = [];
+  let size = 0;
+  let scheduled = false;
+  const flush = () => {
+    scheduled = false;
+    if (!size) return;
+    const data = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, size);
+    chunks = [];
+    size = 0;
+    if (mySeq !== sessionSeq) return;
+    send('ssh:data', data);
+    myFlow.unacked += data.length;
+    if (!myFlow.paused && myFlow.unacked > HIGH_WATER) {
+      myFlow.paused = true;
+      s.pause();
+    }
+  };
+
   const s = new SshSession({
     verifyHostKey: ({ fingerprint, keyType }) => verifyHostKey(server, fingerprint, keyType),
     onData: (buf) => {
-      if (mySeq === sessionSeq) send('ssh:data', buf);
+      chunks.push(buf);
+      size += buf.length;
+      if (size >= MAX_CHUNK) flush();
+      else if (!scheduled) {
+        scheduled = true;
+        setImmediate(flush);
+      }
     },
     onClose: (reason) => {
       if (mySeq === sessionSeq) {
@@ -299,6 +359,7 @@ async function connect(args) {
   }
 
   session = s;
+  flow = myFlow;
   if (server.authType !== 'key' && args.password && args.rememberPassword) {
     store.setServerSecret(server.id, args.password);
   }
@@ -315,6 +376,7 @@ function stopAllSessions() {
   if (session) session.disconnect();
   connecting = null;
   session = null;
+  flow = null;
 }
 
 function verifyHostKey(server, fingerprint, keyType) {

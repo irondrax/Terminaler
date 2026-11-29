@@ -29,9 +29,18 @@ class Store {
    * @param {string} filePath
    * @param {{available:()=>boolean, encrypt:(s:string)=>string, decrypt:(s:string)=>string}} cipher
    */
-  constructor(filePath, cipher) {
+  /**
+   * @param {object} [options]
+   * @param {number} [options.saveDelay=0] Millisekunden, um mehrere Änderungen zu einem Schreibvorgang zu bündeln.
+   *   0 = sofort und synchron speichern. Bei > 0 wird im Hintergrund geschrieben, ohne die App zu blockieren.
+   */
+  constructor(filePath, cipher, { saveDelay = 0 } = {}) {
     this.filePath = filePath;
     this.cipher = cipher;
+    this.saveDelay = saveDelay;
+    this.dirty = false;
+    this.timer = null;
+    this.writing = null;
     this.data = this._load();
   }
 
@@ -53,9 +62,51 @@ class Store {
   }
 
   _save() {
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    if (!this.saveDelay) {
+      this.dirty = true;
+      this.flushSync();
+      return;
+    }
+    this.dirty = true;
+    if (!this.timer) this.timer = setTimeout(() => this._flushAsync(), this.saveDelay);
+  }
+
+  async _flushAsync() {
+    this.timer = null;
+    if (this.writing) {
+      // Ein Schreibvorgang läuft noch – danach erneut speichern.
+      await this.writing;
+      if (this.dirty && !this.timer) this.timer = setTimeout(() => this._flushAsync(), 0);
+      return;
+    }
+    if (!this.dirty) return;
+    this.dirty = false;
+    const json = JSON.stringify(this.data);
     const tmp = this.filePath + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), 'utf8');
+    this.writing = (async () => {
+      try {
+        await fs.promises.mkdir(path.dirname(this.filePath), { recursive: true });
+        await fs.promises.writeFile(tmp, json, 'utf8');
+        await fs.promises.rename(tmp, this.filePath);
+      } catch (_) {
+        this.dirty = true; // beim nächsten Mal erneut versuchen
+      }
+    })();
+    await this.writing;
+    this.writing = null;
+  }
+
+  /** Alles sofort speichern (z. B. beim Beenden der App). */
+  flushSync() {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    if (!this.dirty) return;
+    this.dirty = false;
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    const tmp = this.filePath + '.sync.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(this.data), 'utf8');
     fs.renameSync(tmp, this.filePath);
   }
 

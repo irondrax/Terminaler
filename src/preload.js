@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('api', {
     connect: (args) => ipcRenderer.invoke('ssh:connect', args),
     write: (data) => ipcRenderer.send('ssh:write', data),
     resize: (cols, rows) => ipcRenderer.send('ssh:resize', { cols, rows }),
+    ack: (bytes) => ipcRenderer.send('ssh:ack', bytes),
     disconnect: () => ipcRenderer.invoke('ssh:disconnect'),
     answerHostKey: (id, trust) => ipcRenderer.invoke('ssh:hostkey-answer', { id, trust }),
     onData: (cb) => on('ssh:data', cb),
