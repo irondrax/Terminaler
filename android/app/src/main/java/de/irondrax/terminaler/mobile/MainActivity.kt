@@ -2,7 +2,6 @@ package de.irondrax.terminaler.mobile
 
 import android.graphics.Color
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -22,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.irondrax.terminaler.mobile.data.Server
 import de.irondrax.terminaler.mobile.session.SessionState
@@ -36,7 +36,8 @@ import de.irondrax.terminaler.mobile.ui.terminal.SessionScreen
 import de.irondrax.terminaler.mobile.ui.theme.Themes
 import de.irondrax.terminaler.mobile.ui.theme.TerminalerTheme
 
-class MainActivity : ComponentActivity() {
+// FragmentActivity statt ComponentActivity: wird für die Abfrage per Fingerabdruck (BiometricPrompt) gebraucht.
+class MainActivity : FragmentActivity() {
     private val vm: AppViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -175,4 +176,5 @@ private fun sessionActions(vm: AppViewModel) = object : SessionActions {
     override fun setFontSize(size: Int) = vm.updateSettings { it.copy(fontSize = size) }
     override fun setKeyBar(visible: Boolean) = vm.updateSettings { it.copy(keyBar = visible) }
     override fun message(text: String) = vm.message(text)
+    override fun savedPassword(server: Server): String? = vm.store.getServerSecret(server.id)
 }

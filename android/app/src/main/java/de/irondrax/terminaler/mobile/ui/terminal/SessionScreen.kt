@@ -105,6 +105,8 @@ interface SessionActions {
     fun setFontSize(size: Int)
     fun setKeyBar(visible: Boolean)
     fun message(text: String)
+    /** Gespeichertes (entschlüsseltes) Passwort des Servers oder null. */
+    fun savedPassword(server: Server): String?
 }
 
 private const val DIRECT_SENTINEL = " "
@@ -145,6 +147,10 @@ fun SessionScreen(
     }
     val currentActions by rememberUpdatedState(actions)
     val currentHistory by rememberUpdatedState(history)
+    val currentPrompt by rememberUpdatedState(prompt)
+    val currentState by rememberUpdatedState(state)
+    val biometricAvailable = remember { BiometricUnlock.isAvailable(context) }
+    val canInsertPassword = connected && mode == InputMode.PASSWORD && biometricAvailable && server?.hasSavedPassword == true
 
     val controller = remember {
         TerminalController(
@@ -331,6 +337,33 @@ fun SessionScreen(
         historyIndex = -1
     }
 
+    /** Gespeichertes Passwort nach Fingerabdruck ins Terminal schreiben (z. B. für sudo). */
+    fun insertSavedPassword() {
+        val srv = server ?: return
+        BiometricUnlock.authenticate(
+            context = context,
+            title = "Passwort einfügen",
+            subtitle = "${srv.username}@${srv.address}",
+            onSuccess = {
+                // Nur senden, wenn der Server jetzt noch nach einem Passwort fragt –
+                // sonst stünde es womöglich als Befehl sichtbar in der Shell.
+                if (currentState !is SessionState.Connected || !currentPrompt.password) {
+                    actions.message("Keine Passwortabfrage mehr – nichts eingefügt.")
+                    return@authenticate
+                }
+                val pw = actions.savedPassword(srv)
+                if (pw.isNullOrEmpty()) {
+                    actions.message("Für diesen Server ist kein Passwort gespeichert.")
+                } else {
+                    sessions.write(pw + KeyCodes.ENTER)
+                    input = TextFieldValue("")
+                    controller.scrollToBottom()
+                }
+            },
+            onError = { actions.message(it) },
+        )
+    }
+
     fun paste() {
         val text = clipboard.getText()?.text ?: return
         if (mode == InputMode.DIRECT) {
@@ -457,6 +490,9 @@ fun SessionScreen(
                 .navigationBarsPadding()
                 .padding(top = 6.dp),
         ) {
+            AnimatedVisibility(visible = canInsertPassword) {
+                PasswordAssist(onClick = ::insertSavedPassword)
+            }
             AnimatedVisibility(visible = connected && mode == InputMode.COMMAND && settings.suggestions) {
                 SuggestionRow(Suggestions.forInput(history, input.text)) { cmd ->
                     input = TextFieldValue(cmd, TextRange(cmd.length))
