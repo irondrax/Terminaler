@@ -88,7 +88,7 @@ Die Android-Version funktioniert wie am PC und ist für die Bedienung mit dem Fi
 - **Passwortabfragen** (z. B. bei `sudo`) erkennt die App: Das Eingabefeld wird gelb, die Eingabe ist verdeckt und wird nicht gespeichert.
 - **Gesten:** Wischen scrollt durch die Ausgabe, zwei Finger ändern die Schriftgröße, langes Drücken öffnet „Text kopieren“.
 - **Verbindung bleibt offen,** wenn du kurz in eine andere App wechselst (mit Benachrichtigung und „Trennen“-Knopf).
-- **Designs:** Nachtblau, Polarlicht und Tag, dazu die Terminal-Farben Klassisch, Neon und Retro-Grün, wie am PC.
+- **Designs:** Nachtblau, Polarlicht, Schwarz (AMOLED) und Tag, dazu die Terminal-Farben AMOLED, Klassisch, Neon und Retro-Grün, wie am PC.
 - **Automatische Updates:** Beim Start schaut die App auf GitHub nach einer neuen Version und installiert sie auf Knopfdruck.
 
 ### Installation

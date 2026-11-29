@@ -59,6 +59,8 @@ data class AppThemeSpec(
     val c4: Color,
     val c5: Color,
     val terminal: TermColors,
+    /** Farbiger Schimmer im Hintergrund (bei AMOLED aus: reines Schwarz). */
+    val glow: Boolean = true,
 ) {
     /** Kartenfarben für die Serverliste. */
     val cardColors: List<Color> get() = listOf(c1, c2, c3, c4, c5)
@@ -105,6 +107,25 @@ object Themes {
             ),
         ),
         AppThemeSpec(
+            id = "amoled",
+            name = "Schwarz (AMOLED)",
+            dark = true,
+            bg = hex("#000000"), bgElev = hex("#0a0a0c"), bgElev2 = hex("#121216"), bgHover = hex("#1a1a20"),
+            border = hex("#1c1c23"), borderStrong = hex("#2b2b35"),
+            text = hex("#f2f2f5"), textMuted = hex("#a3a3ae"), textFaint = hex("#70707c"),
+            accent = hex("#7c8cff"), accentHover = hex("#a0acff"), accentSoft = hex("#7c8cff24"),
+            accent2 = hex("#ff5fa2"), accent3 = hex("#ffc861"), onAccent = hex("#ffffff"),
+            success = hex("#3ddc84"), warning = hex("#ffc861"), danger = hex("#ff4d6d"), dangerSoft = hex("#ff4d6d1f"),
+            glow1 = hex("#7c8cff"), glow2 = hex("#ff5fa2"),
+            c1 = hex("#7c8cff"), c2 = hex("#ff5fa2"), c3 = hex("#2ee6d6"), c4 = hex("#ff9f43"), c5 = hex("#b36bff"),
+            terminal = TermColors(
+                background = hex("#000000"), foreground = hex("#e8e8e8"), cursor = hex("#ffffff"),
+                red = hex("#ff4d6d"), green = hex("#3ddc84"), yellow = hex("#ffd23f"),
+                blue = hex("#4d9bff"), magenta = hex("#d66bff"), cyan = hex("#2ee6d6"),
+            ),
+            glow = false,
+        ),
+        AppThemeSpec(
             id = "tag",
             name = "Tag (hell)",
             dark = false,
@@ -127,6 +148,15 @@ object Themes {
     /** "auto" übernimmt die Terminal-Farben des gewählten App-Designs. */
     val terminal: List<TerminalThemeSpec> = listOf(
         TerminalThemeSpec(id = "auto", name = "Passend zum Design", colors = null),
+        TerminalThemeSpec(
+            id = "amoled",
+            name = "AMOLED",
+            colors = TermColors(
+                background = hex("#000000"), foreground = hex("#e8e8e8"), cursor = hex("#ffffff"),
+                red = hex("#ff4d6d"), green = hex("#3ddc84"), yellow = hex("#ffd23f"),
+                blue = hex("#4d9bff"), magenta = hex("#d66bff"), cyan = hex("#2ee6d6"),
+            ),
+        ),
         TerminalThemeSpec(
             id = "klassisch",
             name = "Klassisch",

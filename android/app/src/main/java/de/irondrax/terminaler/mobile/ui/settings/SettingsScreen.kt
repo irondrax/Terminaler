@@ -91,11 +91,14 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Card("App-Design") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Themes.app.forEach { theme ->
-                            AppThemeTile(theme, selected = theme.id == settings.appTheme, modifier = Modifier.weight(1f)) {
-                                onChange { it.copy(appTheme = theme.id) }
+                    Themes.app.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { theme ->
+                                AppThemeTile(theme, selected = theme.id == settings.appTheme, modifier = Modifier.weight(1f)) {
+                                    onChange { it.copy(appTheme = theme.id) }
+                                }
                             }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
@@ -109,6 +112,7 @@ fun SettingsScreen(
                                     onChange { it.copy(terminalTheme = term.id) }
                                 }
                             }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
@@ -270,7 +274,7 @@ private fun AppThemeTile(theme: AppThemeSpec, selected: Boolean, modifier: Modif
                 .height(64.dp)
                 .clip(RoundedCornerShape(11.dp))
                 .background(theme.bg)
-                .background(Brush.radialGradient(listOf(theme.glow1.copy(alpha = 0.45f), Color.Transparent))),
+                .background(Brush.radialGradient(listOf(theme.glow1.copy(alpha = if (theme.glow) 0.45f else 0f), Color.Transparent))),
         ) {
             Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Box(Modifier.size(width = 34.dp, height = 7.dp).clip(RoundedCornerShape(4.dp)).background(Brush.horizontalGradient(listOf(theme.accent, theme.accent2))))

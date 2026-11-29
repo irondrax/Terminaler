@@ -12,9 +12,12 @@ const KOTLIN = fs.readFileSync(
   'utf8',
 );
 
+// App-Designs und Terminal-Farben können dieselbe ID haben (z. B. "amoled"): getrennt suchen.
+const TERMINAL_START = KOTLIN.indexOf('val terminal: List<');
+
 /** Text des Kotlin-Blocks für ein Design (von `id = "…"` bis zum nächsten `id = "`). */
-function block(id) {
-  const start = KOTLIN.indexOf(`id = "${id}"`);
+function block(id, from = 0) {
+  const start = KOTLIN.indexOf(`id = "${id}"`, from);
   assert.ok(start >= 0, `Design "${id}" fehlt in Themes.kt`);
   const next = KOTLIN.indexOf('id = "', start + 5);
   return KOTLIN.slice(start, next < 0 ? undefined : next);
@@ -30,7 +33,7 @@ function expectColor(text, name, value, where) {
 
 test('App-Designs stimmen mit der Android-App überein', () => {
   for (const theme of APP_THEMES) {
-    const b = block(theme.id);
+    const b = block(theme.id).split('val terminal: List<')[0];
     assert.ok(b.includes(`name = "${theme.name}"`), `${theme.id}: Name`);
     assert.ok(b.includes(`dark = ${theme.dark}`), `${theme.id}: dark`);
     for (const [key, value] of Object.entries(theme.vars)) {
@@ -45,7 +48,7 @@ test('App-Designs stimmen mit der Android-App überein', () => {
 
 test('Terminal-Farben stimmen mit der Android-App überein', () => {
   for (const t of TERMINAL_THEMES) {
-    const b = block(t.id);
+    const b = block(t.id, TERMINAL_START);
     assert.ok(b.includes(`name = "${t.name}"`), `${t.id}: Name`);
     if (!t.theme) continue;
     for (const key of ['background', 'foreground', 'cursor', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan']) {

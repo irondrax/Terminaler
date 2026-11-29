@@ -114,6 +114,7 @@ fun GlowBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.
             .fillMaxSize()
             .background(t.bg)
             .drawBehind {
+                if (!t.glow) return@drawBehind
                 drawRect(
                     Brush.radialGradient(
                         colors = listOf(t.glow1.copy(alpha = alpha), Color.Transparent),
