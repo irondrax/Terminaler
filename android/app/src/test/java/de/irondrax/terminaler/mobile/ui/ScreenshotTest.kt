@@ -1,6 +1,20 @@
 package de.irondrax.terminaler.mobile.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import de.irondrax.terminaler.mobile.ui.terminal.CommandBar
+import de.irondrax.terminaler.mobile.ui.terminal.InputMode
+import de.irondrax.terminaler.mobile.ui.terminal.KeyBar
+import de.irondrax.terminaler.mobile.ui.terminal.PasswordAssist
+import de.irondrax.terminaler.mobile.ui.theme.Themes
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -139,6 +153,26 @@ class ScreenshotTest {
         )
     }
 
+    @Test fun passwordPrompt() = shot("passwort") {
+        // Unterer Bereich bei einer sudo-Passwortabfrage (das Terminal selbst zeichnet unter Robolectric nicht).
+        Column(
+            Modifier.fillMaxSize().background(Themes.app[0].terminal.background),
+            verticalArrangement = Arrangement.Bottom,
+        ) {
+            Column(Modifier.background(Themes.app[0].bgElev).padding(top = 6.dp)) {
+                PasswordAssist {}
+                KeyBar(ctrlArmed = false) {}
+                CommandBar(
+                    mode = InputMode.PASSWORD,
+                    value = TextFieldValue(""),
+                    onValueChange = {}, onSend = {}, onToggleDirect = {},
+                    focusRequester = FocusRequester(),
+                    enabled = true,
+                )
+            }
+        }
+    }
+
     @Test fun historySheet() = shot("verlauf") {
         HistorySheet(history = history, onDismiss = {}, onInsert = {}, onRun = {}, onTogglePin = {}, onRemove = {})
     }
@@ -163,6 +197,7 @@ class ScreenshotTest {
         override fun setFontSize(size: Int) = Unit
         override fun setKeyBar(visible: Boolean) = Unit
         override fun message(text: String) = Unit
+        override fun savedPassword(server: Server): String? = null
     }
 
     companion object {

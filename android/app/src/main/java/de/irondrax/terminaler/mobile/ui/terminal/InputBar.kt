@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Star
@@ -157,6 +158,36 @@ fun SuggestionRow(items: List<HistoryEntry>, onPick: (String) -> Unit) {
     }
 }
 
+/** Bei einer Passwortabfrage: gespeichertes Passwort nach Fingerabdruck einfügen. */
+@Composable
+fun PasswordAssist(onClick: () -> Unit) {
+    val t = AppColors.current
+    Row(
+        Modifier
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(t.warning.copy(alpha = 0.14f))
+            .border(1.dp, t.warning.copy(alpha = 0.5f), RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(Icons.Outlined.Fingerprint, contentDescription = null, tint = t.warning, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            "Passwort per Fingerabdruck einfügen",
+            color = t.text,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /** Die Befehlszeile unten auf dem Bildschirm. */
 @Composable
 fun CommandBar(
@@ -195,7 +226,7 @@ fun CommandBar(
 
         val placeholder = when (mode) {
             InputMode.COMMAND -> "Befehl eingeben …"
-            InputMode.PASSWORD -> "Passwort eingeben (wird nicht gespeichert)"
+            InputMode.PASSWORD -> "Passwort – wird nicht gespeichert"
             InputMode.DIRECT -> "Direkteingabe: Tasten gehen sofort an den Server"
         }
         val border = when (mode) {
