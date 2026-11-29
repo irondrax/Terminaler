@@ -50,6 +50,23 @@
       },
     },
     {
+      id: 'amoled',
+      name: 'Schwarz (AMOLED)',
+      dark: true,
+      glow: '0%', // reines Schwarz, kein Leuchten im Hintergrund
+      vars: {
+        bg: '#000000', 'bg-elev': '#0a0a0c', 'bg-elev-2': '#121216', 'bg-hover': '#1a1a20',
+        border: '#1c1c23', 'border-strong': '#2b2b35',
+        text: '#f2f2f5', 'text-muted': '#a3a3ae', 'text-faint': '#70707c',
+        accent: '#7c8cff', 'accent-hover': '#a0acff', 'accent-soft': '#7c8cff24',
+        'accent-2': '#ff5fa2', 'accent-3': '#ffc861', 'on-accent': '#ffffff',
+        success: '#3ddc84', warning: '#ffc861', danger: '#ff4d6d', 'danger-soft': '#ff4d6d1f',
+        backdrop: '#000000b3', 'glow-1': '#7c8cff', 'glow-2': '#ff5fa2',
+        c1: '#7c8cff', c2: '#ff5fa2', c3: '#2ee6d6', c4: '#ff9f43', c5: '#b36bff',
+      },
+      terminal: null, // wird unten auf das AMOLED-Terminal gesetzt
+    },
+    {
       id: 'tag',
       name: 'Tag (hell)',
       dark: false,
@@ -75,6 +92,15 @@
   // 'auto' übernimmt die Terminal-Farben des gewählten App-Designs.
   const TERMINAL_THEMES = [
     { id: 'auto', name: 'Passend zum Design', theme: null },
+    {
+      id: 'amoled',
+      name: 'AMOLED',
+      theme: {
+        background: '#000000', foreground: '#e8e8e8', cursor: '#ffffff', cursorAccent: '#000000', selectionBackground: '#ffffff33',
+        black: '#000000', red: '#ff4d6d', green: '#3ddc84', yellow: '#ffd23f', blue: '#4d9bff', magenta: '#d66bff', cyan: '#2ee6d6', white: '#e8e8e8',
+        brightBlack: '#6b6b6b', brightRed: '#ff7a91', brightGreen: '#6ff0a6', brightYellow: '#ffe173', brightBlue: '#7fb8ff', brightMagenta: '#e599ff', brightCyan: '#6ff2e6', brightWhite: '#ffffff',
+      },
+    },
     {
       id: 'klassisch',
       name: 'Klassisch',
@@ -103,6 +129,9 @@
       },
     },
   ];
+
+  // Das AMOLED-App-Design nutzt das AMOLED-Terminal
+  APP_THEMES.find((t) => t.id === 'amoled').terminal = TERMINAL_THEMES.find((t) => t.id === 'amoled').theme;
 
   function appTheme(id) {
     return APP_THEMES.find((t) => t.id === id) || APP_THEMES[0];

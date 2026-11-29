@@ -955,7 +955,7 @@ function applyThemes() {
   const app = Themes.appTheme(state.settings.appTheme);
   for (const [k, v] of Object.entries(app.vars)) root.style.setProperty('--' + k, v);
   if (!app.vars.shadow) root.style.removeProperty('--shadow');
-  root.style.setProperty('--glow-strength', app.dark ? '16%' : '22%');
+  root.style.setProperty('--glow-strength', app.glow || (app.dark ? '16%' : '22%'));
   root.style.colorScheme = app.dark ? 'dark' : 'light';
 
   const termColors = Themes.resolveTerminal(app.id, state.settings.terminalTheme);
@@ -989,14 +989,14 @@ function themeCard(kind, id, name, preview) {
   }, preview, el('span', { class: 'tc-label' }, el('span', {}, name), el('span', { html: CHECK_ICON })));
 }
 
-function appPreview(v) {
+function appPreview(v, glow) {
   const line = (color, width) => el('span', { class: 'tp-line', style: `background:${color};width:${width}` });
   const grad = `linear-gradient(120deg,${v.accent},${v['accent-2']})`;
   const card = (color) => el('div', { class: 'tp-card', style: `background:${v['bg-elev']};border:1px solid ${v.border};box-shadow:inset 2px 0 0 ${color}` },
     el('span', { class: 'tp-ico', style: `background:${color}` }),
     el('span', { class: 'tp-line', style: `background:${v['text-muted']}` }),
     el('span', { class: 'tp-btn', style: `background:${grad}` }));
-  const bg = `radial-gradient(120px 70px at 0% 0%, ${v['glow-2']}40, transparent 70%),` +
+  const bg = glow === '0%' ? v.bg : `radial-gradient(120px 70px at 0% 0%, ${v['glow-2']}40, transparent 70%),` +
     `radial-gradient(120px 70px at 100% 100%, ${v['glow-1']}38, transparent 70%), ${v.bg}`;
   return el('div', { class: 'tp-app', style: `background:${bg}` },
     el('div', { class: 'tp-bar', style: `border-bottom:1px solid ${v.border}` },
@@ -1023,7 +1023,7 @@ function terminalPreview(t) {
 function buildThemePickers() {
   const appGrid = $('#app-theme-grid');
   appGrid.innerHTML = '';
-  for (const t of Themes.APP_THEMES) appGrid.append(themeCard('app', t.id, t.name, appPreview(t.vars)));
+  for (const t of Themes.APP_THEMES) appGrid.append(themeCard('app', t.id, t.name, appPreview(t.vars, t.glow)));
   buildTerminalPicker();
 }
 
