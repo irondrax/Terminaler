@@ -1,0 +1,40 @@
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMonoNL-Regular.woff2") format("woff2");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMonoNL-Bold.woff2") format("woff2");
+  font-weight: 700;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--term-bg, #0a0c19);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}
+
+#terminal {
+  position: absolute;
+  inset: 8px 4px 4px 10px;
+}
+
+.xterm .xterm-viewport {
+  background-color: transparent !important;
+}
+
+/* Die Bildlaufleiste nur andeuten – gescrollt wird mit dem Finger. */
+.xterm .xterm-scrollable-element > .scrollbar.vertical {
+  width: 4px !important;
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  width: 4px !important;
+  border-radius: 2px;
+}

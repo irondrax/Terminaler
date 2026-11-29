@@ -1,0 +1,178 @@
+package de.irondrax.terminaler.mobile
+
+import android.graphics.Color
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.irondrax.terminaler.mobile.data.Server
+import de.irondrax.terminaler.mobile.session.SessionState
+import de.irondrax.terminaler.mobile.session.server
+import de.irondrax.terminaler.mobile.ui.AppViewModel
+import de.irondrax.terminaler.mobile.ui.Screen
+import de.irondrax.terminaler.mobile.ui.home.HomeScreen
+import de.irondrax.terminaler.mobile.ui.server.ServerEditScreen
+import de.irondrax.terminaler.mobile.ui.settings.SettingsScreen
+import de.irondrax.terminaler.mobile.ui.terminal.SessionActions
+import de.irondrax.terminaler.mobile.ui.terminal.SessionScreen
+import de.irondrax.terminaler.mobile.ui.theme.Themes
+import de.irondrax.terminaler.mobile.ui.theme.TerminalerTheme
+
+class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            val data by vm.data.collectAsStateWithLifecycle()
+            val dark = Themes.appTheme(data.settings.appTheme).dark
+            LaunchedEffect(dark) {
+                val style = if (dark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            TerminalerTheme(data.settings.appTheme) {
+                App(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun App(vm: AppViewModel) {
+    val data by vm.data.collectAsStateWithLifecycle()
+    val screen by vm.screen.collectAsStateWithLifecycle()
+    val session by vm.sessions.state.collectAsStateWithLifecycle()
+    val hostKey by vm.sessions.hostKeyPrompt.collectAsStateWithLifecycle()
+    val update by vm.updater.state.collectAsStateWithLifecycle()
+    val scan by vm.scan.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        vm.messages.collect { snackbar.showSnackbar(it) }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        when (val s = screen) {
+            Screen.Home -> HomeScreen(
+                servers = data.servers,
+                activeServerId = (session as? SessionState.Connected)?.server?.id,
+                update = update,
+                onConnect = { server -> openServer(vm, server, session) },
+                onAdd = { vm.navigate(Screen.EditServer(null)) },
+                onEdit = { vm.navigate(Screen.EditServer(it.id)) },
+                onDelete = { vm.deleteServer(it.id) },
+                onSettings = { vm.navigate(Screen.Settings) },
+                onUpdateDownload = vm.updater::download,
+                onUpdateInstall = vm.updater::install,
+                onUpdateDismiss = vm.updater::dismiss,
+                onCopied = { vm.message("Befehl kopiert") },
+            )
+
+            is Screen.EditServer -> {
+                BackHandler { vm.navigate(Screen.Home) }
+                ServerEditScreen(
+                    server = s.serverId?.let { id -> data.servers.firstOrNull { it.id == id } },
+                    scan = scan,
+                    onStartScan = vm::startScan,
+                    onSave = vm::saveServer,
+                    onDelete = { vm.deleteServer(it.id) },
+                    onBack = { vm.navigate(Screen.Home) },
+                )
+            }
+
+            Screen.Settings -> {
+                BackHandler { vm.navigate(Screen.Home) }
+                SettingsScreen(
+                    settings = data.settings,
+                    version = vm.updater.currentVersion,
+                    update = update,
+                    onChange = vm::updateSettings,
+                    onClearHistory = {
+                        vm.store.clearHistory()
+                        vm.message("Verlauf gelöscht")
+                    },
+                    onCheckUpdate = { vm.updater.check(manual = true) },
+                    onDownloadUpdate = vm.updater::download,
+                    onInstallUpdate = vm.updater::install,
+                    onBack = { vm.navigate(Screen.Home) },
+                )
+            }
+
+            Screen.Session -> {
+                if (session is SessionState.Idle) {
+                    // z. B. über die Benachrichtigung getrennt
+                    LaunchedEffect(Unit) { vm.navigate(Screen.Home) }
+                } else {
+                    val serverId = session.server?.id
+                    SessionScreen(
+                        sessions = vm.sessions,
+                        state = session,
+                        hostKeyPrompt = hostKey,
+                        history = serverId?.let { data.history[it] }.orEmpty(),
+                        settings = data.settings,
+                        actions = remember(vm) { sessionActions(vm) },
+                    )
+                }
+            }
+        }
+
+        SnackbarHost(
+            snackbar,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(bottom = if (screen == Screen.Session) 150.dp else 80.dp),
+        )
+    }
+}
+
+private fun openServer(vm: AppViewModel, server: Server, session: SessionState) {
+    val active = session as? SessionState.Connected
+    if (active != null && active.server.id == server.id) {
+        vm.navigate(Screen.Session) // Verbindung besteht noch
+    } else {
+        vm.connect(server)
+    }
+}
+
+private fun sessionActions(vm: AppViewModel) = object : SessionActions {
+    override fun reconnect(server: Server, password: String?, remember: Boolean) = vm.connect(server, password, remember)
+    override fun leave() = vm.leaveSession()
+    override fun editServer(server: Server) {
+        vm.sessions.disconnect()
+        vm.navigate(Screen.EditServer(server.id))
+    }
+    override fun recordCommand(cmd: String) = vm.sessions.recordCommand(cmd)
+    override fun togglePin(cmd: String) {
+        vm.sessions.currentServer?.let { vm.store.togglePin(it.id, cmd) }
+    }
+    override fun removeHistory(cmd: String) {
+        vm.sessions.currentServer?.let { vm.store.removeHistory(it.id, cmd) }
+    }
+    override fun setFontSize(size: Int) = vm.updateSettings { it.copy(fontSize = size) }
+    override fun setKeyBar(visible: Boolean) = vm.updateSettings { it.copy(keyBar = visible) }
+    override fun message(text: String) = vm.message(text)
+}
