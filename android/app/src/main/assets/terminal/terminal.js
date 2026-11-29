@@ -72,6 +72,8 @@
 
   function doFit() {
     if (!term) return;
+    // Solange das Terminal noch keine echte Höhe hat (z. B. beim Aufbau der Ansicht), nicht verkleinern.
+    if (document.getElementById('terminal').clientHeight < 40) return;
     const atBottom = term.buffer.active.viewportY >= term.buffer.active.baseY;
     try { fit.fit(); } catch (_) { /* egal */ }
     if (atBottom) term.scrollToBottom();
