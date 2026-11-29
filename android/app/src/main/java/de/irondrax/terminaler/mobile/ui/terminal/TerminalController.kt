@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -62,6 +63,13 @@ class TerminalController(
     private val json = Json { ignoreUnknownKeys = true }
 
     val webView: WebView = WebView(context).apply {
+        // Wichtig: Ohne feste Layout-Parameter gilt "wrap_content". Dann meldet Android der Seite die Höhe 0
+        // und das Terminal hätte nur eine einzige Zeile.
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        // Größe geändert (z. B. Tastatur geöffnet, Handy gedreht): Terminal neu einpassen.
+        addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) js("T.fit()")
+        }
         setBackgroundColor(Themes.resolveTerminal(appTheme, terminalTheme).background.toArgb())
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
