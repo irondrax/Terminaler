@@ -133,9 +133,8 @@ fun SettingsScreen(
                         Text("A", fontSize = 13.sp, color = t.textMuted)
                         Slider(
                             value = settings.fontSize.toFloat(),
-                            onValueChange = { v -> onChange { it.copy(fontSize = v.toInt()) } },
+                            onValueChange = { v -> onChange { it.copy(fontSize = Math.round(v)) } },
                             valueRange = Settings.MIN_FONT_SIZE.toFloat()..Settings.MAX_FONT_SIZE.toFloat(),
-                            steps = Settings.MAX_FONT_SIZE - Settings.MIN_FONT_SIZE - 1,
                             modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                         )
                         Text("A", fontSize = 20.sp, color = t.textMuted)

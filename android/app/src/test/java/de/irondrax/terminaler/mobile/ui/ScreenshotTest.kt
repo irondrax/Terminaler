@@ -58,10 +58,10 @@ class ScreenshotTest {
         HistoryEntry("cat /var/log/syslog | tail -20", now - 26 * 3600_000),
     )
 
-    private fun shot(name: String, theme: String = "nachtblau", content: @Composable () -> Unit) {
+    private fun shot(name: String, theme: String = "nachtblau", dir: File = DOCS, content: @Composable () -> Unit) {
         compose.setContent { TerminalerTheme(theme) { content() } }
         compose.waitForIdle()
-        captureScreenRoboImage(File(DOCS, "$name.png").path)
+        captureScreenRoboImage(File(dir, "$name.png").path)
     }
 
     @Test fun home() = shot("home") {
@@ -108,7 +108,9 @@ class ScreenshotTest {
         )
     }
 
-    @Test fun session() = shot("terminal") {
+    // Die WebView (xterm.js) zeichnet unter Robolectric nichts. Für docs/android/terminal.png wird
+    // der Terminalinhalt separat im Browser gerendert und in dieses Bild eingesetzt.
+    @Test fun session() = shot("terminal-rahmen", dir = File("build/screenshots")) {
         SessionScreen(
             sessions = sessions(),
             state = SessionState.Connected(servers[0]),

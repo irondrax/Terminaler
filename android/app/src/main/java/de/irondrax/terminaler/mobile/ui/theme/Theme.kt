@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -96,7 +97,10 @@ fun TerminalerTheme(appThemeId: String, content: @Composable () -> Unit) {
         )
     }
     CompositionLocalProvider(LocalAppTheme provides t) {
-        MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
+        MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes) {
+            // Standard-Textfarbe für alles, was nicht in einer Surface liegt
+            CompositionLocalProvider(LocalContentColor provides t.text, content = content)
+        }
     }
 }
 

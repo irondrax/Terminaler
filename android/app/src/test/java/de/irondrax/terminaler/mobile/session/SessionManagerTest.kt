@@ -79,7 +79,7 @@ class SessionManagerTest {
         val sink = Sink()
         sessions.attach(sink)
         sessions.connect(s, password = "richtig", rememberPassword = true)
-        assertTrue(sessions.state.value is SessionState.Connecting)
+        assertTrue("Zustand: ${sessions.state.value}", sessions.state.value is SessionState.Connecting)
 
         waitUntil("Fingerabdruck-Abfrage") { sessions.hostKeyPrompt.value != null }
         assertFalse(sessions.hostKeyPrompt.value!!.changed)

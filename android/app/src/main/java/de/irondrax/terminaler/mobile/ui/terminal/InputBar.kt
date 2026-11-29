@@ -30,7 +30,6 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +40,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,11 +64,11 @@ enum class BarKey(val label: String, val description: String) {
     ESC("Esc", "Escape"),
     TAB("Tab", "Tabulator – vervollständigt Namen"),
     CTRL("Strg", "Strg – danach eine Taste drücken, z. B. X"),
+    STOP("Stopp", "Laufenden Befehl abbrechen (Strg+C)"),
     UP("↑", "Pfeil nach oben"),
     DOWN("↓", "Pfeil nach unten"),
     LEFT("←", "Pfeil nach links"),
     RIGHT("→", "Pfeil nach rechts"),
-    STOP("Stopp", "Laufenden Befehl abbrechen (Strg+C)"),
     SLASH("/", "Schrägstrich"),
     DASH("-", "Minus"),
     PIPE("|", "Senkrechter Strich"),
@@ -105,6 +106,7 @@ fun KeyBar(ctrlArmed: Boolean, onKey: (BarKey) -> Unit) {
                     .background(bg)
                     .border(1.dp, if (active) t.accent else t.border, RoundedCornerShape(10.dp))
                     .clickable { onKey(key) }
+                    .semantics { contentDescription = key.description }
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -183,8 +185,8 @@ fun CommandBar(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                if (mode == InputMode.DIRECT) Icons.Outlined.Keyboard else Icons.Outlined.Terminal,
-                contentDescription = if (mode == InputMode.DIRECT) "Zur Befehlszeile wechseln" else "Direkteingabe einschalten",
+                Icons.Outlined.Keyboard,
+                contentDescription = if (mode == InputMode.DIRECT) "Direkteingabe ausschalten" else "Direkteingabe einschalten",
                 tint = if (mode == InputMode.DIRECT) t.onAccent else t.textMuted,
                 modifier = Modifier.size(20.dp),
             )
