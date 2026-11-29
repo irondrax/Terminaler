@@ -10,8 +10,8 @@ const contrast = (a, b) => {
 };
 
 test('wenige, vollständige Designs', () => {
-  assert.strictEqual(T.APP_THEMES.length, 3);
-  assert.strictEqual(T.TERMINAL_THEMES.length, 4);
+  assert.strictEqual(T.APP_THEMES.length, 4);
+  assert.strictEqual(T.TERMINAL_THEMES.length, 5);
   const appKeys = Object.keys(T.APP_THEMES[0].vars).filter((k) => k !== 'shadow');
   const termKeys = Object.keys(T.APP_THEMES[0].terminal);
   for (const t of T.APP_THEMES) {
@@ -21,6 +21,12 @@ test('wenige, vollständige Designs', () => {
   for (const t of T.TERMINAL_THEMES.filter((x) => x.theme)) {
     for (const k of termKeys) assert.match(t.theme[k], HEX, `${t.id}.${k}`);
   }
+});
+
+test('AMOLED nutzt reines Schwarz', () => {
+  assert.strictEqual(T.appTheme('amoled').vars.bg, '#000000');
+  assert.strictEqual(T.resolveTerminal('amoled', 'auto').background, '#000000');
+  assert.strictEqual(T.resolveTerminal('nachtblau', 'amoled').background, '#000000');
 });
 
 test('unbekannte (alte) Design-Namen fallen auf den Standard zurück', () => {

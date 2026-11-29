@@ -18,7 +18,7 @@ Fürs Handy gibt es **[Terminaler Mobile](#terminaler-mobile-android)**, die And
   - Mit ★ heftest du häufige Befehle als Favoriten an.
   - Die Breite der Seitenleiste verstellst du durch Ziehen der Trennlinie. Ein Doppelklick auf die Linie stellt die Standardbreite wieder her.
   - Passwörter landen nie im Verlauf.
-- **Farbvarianten:** 3 App-Designs (Nachtblau, Polarlicht, Tag) mit Farbverläufen und bunten Server-Karten, dazu passende Terminal-Farben oder Klassisch, Neon und Retro-Grün. Auswahl mit Vorschau in den Einstellungen.
+- **Farbvarianten:** 4 App-Designs (Nachtblau, Polarlicht, Schwarz/AMOLED, Tag) mit Farbverläufen und bunten Server-Karten, dazu passende Terminal-Farben oder AMOLED, Klassisch, Neon und Retro-Grün. Auswahl mit Vorschau in den Einstellungen.
 - **Automatische Updates:** Beim Start prüft Terminaler, ob es auf GitHub eine neue Version gibt, und installiert sie auf Knopfdruck.
 - **Verständliche Fehlermeldungen,** z. B. „Auf dem Server läuft kein SSH-Dienst“ mit dem passenden Befehl zum Beheben.
 - **Sicherheit:** Beim ersten Verbinden merkt sich Terminaler den Fingerabdruck des Servers und warnt, falls er sich ändert.
