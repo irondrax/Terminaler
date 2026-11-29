@@ -11,7 +11,7 @@ const contrast = (a, b) => {
 
 test('wenige, vollständige Designs', () => {
   assert.strictEqual(T.APP_THEMES.length, 3);
-  assert.strictEqual(T.TERMINAL_THEMES.length, 3);
+  assert.strictEqual(T.TERMINAL_THEMES.length, 4);
   const appKeys = Object.keys(T.APP_THEMES[0].vars).filter((k) => k !== 'shadow');
   const termKeys = Object.keys(T.APP_THEMES[0].terminal);
   for (const t of T.APP_THEMES) {

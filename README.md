@@ -10,13 +10,13 @@ Ohne Vorkenntnisse nutzbar: Server einmal eintragen und danach mit einem Klick v
 - **Server mit einem Klick verbinden:** Adresse, Benutzername und Passwort werden einmal gespeichert. Das Passwort wird mit deinem Windows-Konto verschlüsselt.
 - **Server im Netzwerk suchen:** Wenn du die IP-Adresse nicht kennst, klicke im Dialog auf „Im Netzwerk suchen“.
 - **Vollwertiges Terminal:** Auch Programme wie `nano`, `htop` oder `top` funktionieren.
-- **Alles direkt im Terminal:** Du tippst wie gewohnt direkt ins Terminal.
+- **Alles direkt im Terminal:** Du tippst wie gewohnt direkt ins Terminal. Wie in einem Texteditor setzt ein Mausklick den Cursor an die Stelle im Befehl, und markierter Text lässt sich löschen, überschreiben oder ausschneiden.
 - **Befehlsverlauf:**
   - Die Seitenleiste zeigt alle bisherigen Befehle. Ein Klick schreibt den Befehl ins Terminal (zum Anpassen, dann Enter), ein Doppelklick (oder ▶) führt ihn sofort aus.
   - Mit ★ heftest du häufige Befehle als Favoriten an.
   - Die Breite der Seitenleiste verstellst du durch Ziehen der Trennlinie. Ein Doppelklick auf die Linie stellt die Standardbreite wieder her.
   - Passwörter landen nie im Verlauf.
-- **Farbvarianten:** 3 App-Designs (Nachtblau, Polarlicht, Tag) mit Farbverläufen und bunten Server-Karten, dazu passende Terminal-Farben oder Klassisch/Retro-Grün. Auswahl mit Vorschau in den Einstellungen.
+- **Farbvarianten:** 3 App-Designs (Nachtblau, Polarlicht, Tag) mit Farbverläufen und bunten Server-Karten, dazu passende Terminal-Farben oder Klassisch, Neon und Retro-Grün. Auswahl mit Vorschau in den Einstellungen.
 - **Automatische Updates:** Beim Start prüft Terminaler, ob es auf GitHub eine neue Version gibt, und installiert sie auf Knopfdruck.
 - **Verständliche Fehlermeldungen,** z. B. „Auf dem Server läuft kein SSH-Dienst“ mit dem passenden Befehl zum Beheben.
 - **Sicherheit:** Beim ersten Verbinden merkt sich Terminaler den Fingerabdruck des Servers und warnt, falls er sich ändert.
@@ -60,6 +60,9 @@ Terminaler legt eine Verknüpfung auf dem Desktop und im Startmenü an.
 | Schrift größer/kleiner | `Strg` + Mausrad, `Strg +` / `Strg -` oder in den Einstellungen |
 | Früheren Befehl wiederholen | Im Terminal `↑`/`↓` · Seitenleiste: Klick (einfügen) oder Doppelklick (ausführen) |
 | Farben ändern | Zahnrad oben rechts → App-Design / Terminal-Farben |
+| Cursor im Befehl versetzen | Mit der Maus an die gewünschte Stelle im getippten Befehl klicken |
+| Text im Befehl löschen/ersetzen | Mit der Maus markieren (Doppelklick = ein Wort), dann `Entf`/`Rücktaste` oder einfach lostippen |
+| Ausschneiden | Markieren, dann `Strg+X` (Einfügen mit `Strg+V`) |
 
 Deine Daten (Server, Verlauf, Einstellungen) liegen unter `%APPDATA%\Terminaler\terminaler-data.json`.
 

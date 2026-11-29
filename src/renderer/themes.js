@@ -85,6 +85,15 @@
       },
     },
     {
+      id: 'neon',
+      name: 'Neon',
+      theme: {
+        background: '#0b0014', foreground: '#f4f0ff', cursor: '#ff2bd6', cursorAccent: '#0b0014', selectionBackground: '#ff2bd655',
+        black: '#1a0b2e', red: '#ff2e63', green: '#00ff9c', yellow: '#ffe600', blue: '#00b3ff', magenta: '#ff2bd6', cyan: '#00fff0', white: '#e8e2ff',
+        brightBlack: '#7a5aa6', brightRed: '#ff5c8a', brightGreen: '#5cffbf', brightYellow: '#fff35c', brightBlue: '#4dcfff', brightMagenta: '#ff6be6', brightCyan: '#6bfff7', brightWhite: '#ffffff',
+      },
+    },
+    {
       id: 'retro',
       name: 'Retro-Grün',
       theme: {

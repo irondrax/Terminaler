@@ -23,6 +23,16 @@
     return m[1].trim();
   }
 
+  /** Spalte, an der der eingegebene Befehl hinter dem Prompt beginnt (-1 = kein Prompt erkannt). */
+  function commandStart(line) {
+    if (typeof line !== 'string') return -1;
+    const text = line.replace(/\s+$/, '');
+    const m = text.match(PROMPT_RE) || text.match(ALT_PROMPT_RE);
+    if (!m) return -1;
+    if (m[1] === '') return /[$#]$/.test(text) ? text.length + 1 : text.length; // "user@pc:~$ " ohne Befehl
+    return text.length - m[1].length;
+  }
+
   function looksLikePrompt(line) {
     return extractCommand(line) !== null;
   }
@@ -73,5 +83,5 @@
     return text.replace(/\s+$/, '');
   }
 
-  return { extractCommand, looksLikePrompt, looksLikePasswordPrompt, currentLine, logicalLineStart, logicalLineAt };
+  return { extractCommand, commandStart, looksLikePrompt, looksLikePasswordPrompt, currentLine, logicalLineStart, logicalLineAt };
 });

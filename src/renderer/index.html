@@ -370,6 +370,7 @@
   <!-- Kontextmenü im Terminal -->
   <div class="context-menu" id="context-menu" hidden>
     <button data-action="copy">Kopieren <kbd>Strg+C</kbd></button>
+    <button data-action="deleteSelection">Markierung löschen <kbd>Entf</kbd></button>
     <button data-action="paste">Einfügen <kbd>Strg+V</kbd></button>
     <button data-action="selectAll">Alles markieren</button>
     <button data-action="interrupt">Befehl abbrechen <kbd>Strg+C</kbd></button>
@@ -384,6 +385,7 @@
   <script src="../../node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
   <script src="themes.js"></script>
   <script src="history-capture.js"></script>
+  <script src="mouse-edit.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

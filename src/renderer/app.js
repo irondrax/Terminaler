@@ -391,6 +391,21 @@ new ResizeObserver(() => fitTerminal()).observe($('#terminal-wrap'));
 term.attachCustomKeyEventHandler((e) => {
   if (e.type !== 'keydown') return true;
   const key = e.key.toLowerCase();
+
+  // Markierten Text in der Befehlszeile löschen/ersetzen/ausschneiden – wie in einem Texteditor
+  if (term.hasSelection() && state.connected) {
+    const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
+    const isDelete = plain && (e.key === 'Backspace' || e.key === 'Delete');
+    const isTyping = plain && e.key.length === 1;
+    const isCut = e.ctrlKey && !e.altKey && !e.shiftKey && key === 'x';
+    if (isDelete || isTyping || isCut) {
+      const text = term.getSelection();
+      if (deleteSelectionInInput()) {
+        if (isCut) api.clipboard.write(text);
+        return isTyping; // getipptes Zeichen danach normal einfügen
+      }
+    }
+  }
   if (e.ctrlKey && !e.altKey && key === 'c' && term.hasSelection()) {
     api.clipboard.write(term.getSelection());
     term.clearSelection();
@@ -410,6 +425,54 @@ term.attachCustomKeyEventHandler((e) => {
     return false;
   }
   return true;
+});
+
+// ---------------------------------------------------------------------------
+// Maus in der Befehlszeile: Klick setzt den Cursor, Markierung lässt sich löschen
+// ---------------------------------------------------------------------------
+
+function selectionRange() {
+  const pos = term.getSelectionPosition();
+  if (!pos) return null;
+  // xterm liefert die Spalten 0-basiert, das Ende ist exklusiv
+  return { start: { x: pos.start.x, y: pos.start.y }, end: { x: pos.end.x, y: pos.end.y } };
+}
+
+function deleteSelectionInInput() {
+  const seq = MouseEdit.deleteSelectionSequence(term.buffer.active, term.cols, selectionRange(), term.modes.applicationCursorKeysMode);
+  if (!seq) return false;
+  term.clearSelection();
+  api.ssh.write(seq);
+  return true;
+}
+
+/** Bildschirmposition -> Zeile/Spalte im Terminal-Puffer */
+function cellFromMouse(e) {
+  const screen = term.element && term.element.querySelector('.xterm-screen');
+  if (!screen) return null;
+  const rect = screen.getBoundingClientRect();
+  const col = Math.floor(((e.clientX - rect.left) / rect.width) * term.cols);
+  const row = Math.floor(((e.clientY - rect.top) / rect.height) * term.rows);
+  if (col < 0 || row < 0 || col >= term.cols || row >= term.rows) return null;
+  return { col, row: term.buffer.active.viewportY + row };
+}
+
+let mouseDownCell = null;
+$('#terminal').addEventListener('mousedown', (e) => {
+  mouseDownCell = e.button === 0 && e.detail === 1 && !e.shiftKey && !e.ctrlKey && !e.altKey ? cellFromMouse(e) : null;
+});
+$('#terminal').addEventListener('mouseup', (e) => {
+  const down = mouseDownCell;
+  mouseDownCell = null;
+  if (!down || e.button !== 0 || !state.connected) return;
+  if (term.modes.mouseTrackingMode !== 'none') return; // Programm (z. B. htop, mc) nutzt die Maus selbst
+  const up = cellFromMouse(e);
+  if (!up || up.col !== down.col || up.row !== down.row) return; // gezogen = markieren
+  setTimeout(() => {
+    if (term.hasSelection()) return;
+    const seq = MouseEdit.clickSequence(term.buffer.active, term.cols, up.row, up.col, term.modes.applicationCursorKeysMode);
+    if (seq) api.ssh.write(seq);
+  }, 0);
 });
 
 async function pasteIntoTerminal() {
@@ -494,6 +557,9 @@ $('#terminal-wrap').addEventListener('contextmenu', (e) => {
   ctxMenu.style.left = Math.min(e.clientX, w - rect.width - 8) + 'px';
   ctxMenu.style.top = Math.min(e.clientY, h - rect.height - 8) + 'px';
   ctxMenu.querySelector('[data-action="copy"]').disabled = !term.hasSelection();
+  const canDelete = term.hasSelection() && state.connected &&
+    !!MouseEdit.deleteSelectionSequence(term.buffer.active, term.cols, selectionRange(), false);
+  ctxMenu.querySelector('[data-action="deleteSelection"]').hidden = !canDelete;
 });
 document.addEventListener('mousedown', (e) => {
   if (!ctxMenu.hidden && !ctxMenu.contains(e.target)) ctxMenu.hidden = true;
@@ -506,6 +572,7 @@ ctxMenu.addEventListener('click', (e) => {
   if (action === 'selectAll') term.selectAll();
   if (action === 'clear') term.clear();
   if (action === 'interrupt' && state.connected) api.ssh.write('\x03');
+  if (action === 'deleteSelection') deleteSelectionInInput();
   term.focus();
 });
 
