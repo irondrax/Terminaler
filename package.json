@@ -1,7 +1,7 @@
 {
   "name": "terminaler",
   "productName": "Terminaler",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Einfacher SSH-Client für Windows – verbinde dich mit deinem Linux-Server im Heimnetz.",
   "main": "src/main/main.js",
   "author": "irondrax",
