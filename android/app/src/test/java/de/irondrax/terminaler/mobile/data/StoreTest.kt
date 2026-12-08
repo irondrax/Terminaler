@@ -21,12 +21,14 @@ class StoreTest {
         override fun decrypt(encrypted: String) = encrypted.removePrefix("enc:").reversed()
     }
     private var now = 1_000L
+    /** Im Test sofort schreiben, damit die Datei direkt geprüft werden kann. */
+    private val direct = java.util.concurrent.Executor { it.run() }
     private lateinit var file: File
     private lateinit var store: Store
 
     @Before fun setUp() {
         file = File(tmp.root, "data.json")
-        store = Store(file, cipher) { now }
+        store = Store(file, cipher, writer = direct) { now }
     }
 
     private fun addServer(password: String? = "geheim") =
@@ -42,7 +44,7 @@ class StoreTest {
     @Test fun `laedt gespeicherte Daten neu`() {
         val s = addServer()
         store.addHistory(s.id, "ls -la")
-        val reloaded = Store(file, cipher)
+        val reloaded = Store(file, cipher, writer = direct)
         assertEquals("Mint", reloaded.getServer(s.id)?.name)
         assertEquals("ls -la", reloaded.getHistory(s.id).single().cmd)
         assertEquals("geheim", reloaded.getServerSecret(s.id))
@@ -152,18 +154,32 @@ class StoreTest {
     @Test fun `Einstellungen mit Grenzen`() {
         store.updateSettings { it.copy(fontSize = 99, appTheme = "tag") }
         assertEquals(Settings.MAX_FONT_SIZE, store.settings.fontSize)
-        assertEquals("tag", Store(file, cipher).settings.appTheme)
+        assertEquals("tag", Store(file, cipher, writer = direct).settings.appTheme)
     }
 
     @Test fun `kaputte Datei fuehrt zu leeren Daten`() {
         file.writeText("{ kaputt")
-        val s = Store(file, cipher)
+        val s = Store(file, cipher, writer = direct)
         assertTrue(s.servers.isEmpty())
         assertNotNull(s.settings)
+        // Die unlesbare Datei bleibt als Sicherung erhalten und wird nicht überschrieben.
+        s.updateSettings { it.copy(fontSize = 15) }
+        val backup = tmp.root.listFiles()!!.single { it.name.startsWith("data.json.unlesbar-") }
+        assertEquals("{ kaputt", backup.readText())
+    }
+
+    @Test fun `Speichern im Hintergrund schreibt nur den neuesten Stand`() {
+        val queued = mutableListOf<Runnable>()
+        val st = Store(file, cipher, writer = { queued += it }) { now }
+        val s = st.saveServer(ServerInput(name = "a", host = "h", username = "u"))
+        repeat(20) { st.addHistory(s.id, "befehl $it") }
+        assertEquals("viele Änderungen, ein Schreibauftrag", 1, queued.size)
+        queued.single().run()
+        assertEquals(20, Store(file, cipher, writer = direct).getHistory(s.id).size)
     }
 
     @Test fun `unbekannte Felder werden ignoriert`() {
         file.writeText("""{"servers":[{"id":"1","name":"x","host":"h","username":"u","neu":true}],"zukunft":1}""")
-        assertEquals("x", Store(file, cipher).getServer("1")?.name)
+        assertEquals("x", Store(file, cipher, writer = direct).getServer("1")?.name)
     }
 }

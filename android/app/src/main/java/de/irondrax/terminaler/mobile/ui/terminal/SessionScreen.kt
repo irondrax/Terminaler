@@ -220,10 +220,15 @@ fun SessionScreen(
             actions.message("Im Terminal läuft gerade ein Programm. Bitte erst beenden.")
             return
         }
+        if (prompt.password) {
+            // Sonst würde der Befehl als Passwort gesendet.
+            actions.message("Das Terminal wartet gerade auf ein Passwort.")
+            return
+        }
         // Eine halb getippte Zeile vorher leeren
         val prefix = if (prompt.typed || shellHasText) KeyCodes.CLEAR_LINE else ""
         send(prefix + cmd + KeyCodes.ENTER)
-        if (!prompt.password) actions.recordCommand(cmd)
+        actions.recordCommand(cmd)
         shellHasText = false
         historyIndex = -1
         input = TextFieldValue("")
@@ -494,7 +499,8 @@ fun SessionScreen(
                 PasswordAssist(onClick = ::insertSavedPassword)
             }
             AnimatedVisibility(visible = connected && mode == InputMode.COMMAND && settings.suggestions) {
-                SuggestionRow(Suggestions.forInput(history, input.text)) { cmd ->
+                val suggestions = remember(history, input.text) { Suggestions.forInput(history, input.text) }
+                SuggestionRow(suggestions) { cmd ->
                     input = TextFieldValue(cmd, TextRange(cmd.length))
                     focus.requestFocus()
                 }

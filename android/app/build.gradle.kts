@@ -78,7 +78,13 @@ android {
     }
     packaging {
         resources {
-            excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/*/OSGI-INF/MANIFEST.MF")
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "META-INF/versions/*/OSGI-INF/MANIFEST.MF",
+                // Datentabellen von Bouncy Castle für Verfahren, die SSH nicht nutzt (Picnic, X.509-Meldungen): ~1,3 MB
+                "org/bouncycastle/pqc/crypto/picnic/**",
+                "org/bouncycastle/x509/**",
+            )
         }
     }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/shared-assets"))

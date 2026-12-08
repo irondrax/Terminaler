@@ -30,6 +30,12 @@ class KeyCodesTest {
         assertEquals("\u007f\u007fas", KeyCodes.diff(" dsa", " das"))
         assertEquals("\r", KeyCodes.diff(" ", " \n"))
         assertEquals("", KeyCodes.diff(" ", " "))
+        // Cursor steht vor dem Platzhalter (Benutzer hat ins Feld getippt)
+        assertEquals("a", KeyCodes.diff(" ", "a "))
+        assertEquals("ab", KeyCodes.diff(" ", "ab "))
+        // Rücktaste ganz vorne: nichts zu löschen, nichts senden
+        assertEquals("", KeyCodes.diff(" ", " "))
+        assertEquals("\u007f", KeyCodes.diff(" abc", " ab"))
     }
 
     @Test fun `Vorschlaege – Favoriten zuerst, dann passende Befehle`() {

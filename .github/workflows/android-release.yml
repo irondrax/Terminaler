@@ -38,11 +38,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -75,10 +75,17 @@ jobs:
             echo "::error::Ungültige Versionsnummer '$NEW_VERSION'. Bitte im Format 1.2.3 angeben."
             exit 1
           fi
+          # Neuesten Stand holen (parallel können andere Änderungen auf dem Branch landen)
+          git pull --rebase origin "$GITHUB_REF_NAME"
           sed -i "s/^terminalerVersion=.*/terminalerVersion=$NEW_VERSION/" android/gradle.properties
           if ! git diff --quiet; then
             git commit -am "Android-Version $NEW_VERSION"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            for i in 1 2 3 4; do
+              git push origin "HEAD:${GITHUB_REF_NAME}" && break
+              if [ "$i" = 4 ]; then echo "::error::Push fehlgeschlagen."; exit 1; fi
+              sleep $((i * 5))
+              git pull --rebase origin "$GITHUB_REF_NAME"
+            done
           fi
 
       - name: Version prüfen und Tag anlegen

@@ -40,7 +40,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import de.irondrax.terminaler.mobile.data.Server
 import de.irondrax.terminaler.mobile.update.UpdateState
 import de.irondrax.terminaler.mobile.ui.components.CopyableCommand
@@ -79,6 +82,14 @@ fun HomeScreen(
     onCopied: () -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf<Server?>(null) }
+    // "vor 5 Min." usw. jede Minute aktualisieren
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            now = System.currentTimeMillis()
+        }
+    }
 
     GlowBackground {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -129,6 +140,7 @@ fun HomeScreen(
                             server = server,
                             index = index,
                             active = server.id == activeServerId,
+                            now = now,
                             onClick = { onConnect(server) },
                             onEdit = { onEdit(server) },
                             onDelete = { confirmDelete = server },
@@ -171,6 +183,7 @@ private fun ServerCard(
     server: Server,
     index: Int,
     active: Boolean,
+    now: Long,
     onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -220,7 +233,7 @@ private fun ServerCard(
                         Spacer(Modifier.width(6.dp))
                         Text("Verbunden", fontSize = 12.sp, color = t.success, fontWeight = FontWeight.SemiBold)
                     } else {
-                        Text(relativeTime(server.lastUsed), fontSize = 12.sp, color = t.textFaint)
+                        Text(relativeTime(server.lastUsed, now), fontSize = 12.sp, color = t.textFaint)
                     }
                 }
             }
@@ -325,6 +338,7 @@ private fun UpdateBanner(
         is UpdateState.Available -> "Neue Version ${state.release.version} verfügbar" to "Jetzt aktualisieren – deine Server bleiben erhalten."
         is UpdateState.Downloading -> "Update wird geladen …" to "Version ${state.release.version}"
         is UpdateState.Downloaded -> "Update bereit" to "Tippe auf „Installieren“."
+        is UpdateState.Error -> if (state.release != null) "Update fehlgeschlagen" to state.message else return
         else -> return
     }
     Column(
@@ -356,7 +370,14 @@ private fun UpdateBanner(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     modifier = Modifier.height(40.dp),
                 ) {
-                    Text(if (state is UpdateState.Downloaded) "Installieren" else "Aktualisieren", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        when (state) {
+                            is UpdateState.Downloaded -> "Installieren"
+                            is UpdateState.Error -> "Erneut versuchen"
+                            else -> "Aktualisieren"
+                        },
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
