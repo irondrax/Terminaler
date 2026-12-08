@@ -103,13 +103,26 @@ class SshConnection(
             throw ConnectAbortedException()
         }
 
-        val ch = s.openChannel("shell") as ChannelShell
-        ch.setPtyType("xterm-256color", p.cols, p.rows, 0, 0)
-        ch.setEnv("COLORTERM", "truecolor")
-        val input: InputStream = ch.inputStream
-        output = ch.outputStream
-        ch.connect(CONNECT_TIMEOUT_MS)
+        val ch: ChannelShell
+        val input: InputStream
+        try {
+            ch = s.openChannel("shell") as ChannelShell
+            ch.setPtyType("xterm-256color", p.cols, p.rows, 0, 0)
+            ch.setEnv("COLORTERM", "truecolor")
+            input = ch.inputStream
+            output = ch.outputStream
+            ch.connect(CONNECT_TIMEOUT_MS)
+        } catch (e: Exception) {
+            if (closedByUser.get()) throw ConnectAbortedException()
+            throw e
+        }
         channel = ch
+        if (closedByUser.get() || finished.get()) {
+            // Während des Öffnens getrennt: nichts mehr starten.
+            runCatching { ch.disconnect() }
+            runCatching { s.disconnect() }
+            throw ConnectAbortedException()
+        }
 
         scope.launch { readLoop(input, ch, s) }
         scope.launch { for (job in outgoing) runCatching { job() } }

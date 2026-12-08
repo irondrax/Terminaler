@@ -34,11 +34,15 @@ object KeyCodes {
      * gelöschte Zeichen werden zu Rücktaste, neue Zeichen werden direkt gesendet.
      */
     fun diff(old: String, new: String): String {
-        var prefix = 0
         val max = minOf(old.length, new.length)
+        var prefix = 0
         while (prefix < max && old[prefix] == new[prefix]) prefix++
-        val deleted = old.length - prefix
-        return BACKSPACE.repeat(deleted) + new.substring(prefix).replace("\n", ENTER)
+        // Gemeinsames Ende ebenfalls abziehen: Steht der Cursor vor dem Platzhalter, wird sonst
+        // aus einem getippten Zeichen "Rücktaste + Zeichen + Platzhalter".
+        var suffix = 0
+        while (suffix < max - prefix && old[old.length - 1 - suffix] == new[new.length - 1 - suffix]) suffix++
+        val deleted = old.length - prefix - suffix
+        return BACKSPACE.repeat(deleted) + new.substring(prefix, new.length - suffix).replace("\n", ENTER)
     }
 }
 

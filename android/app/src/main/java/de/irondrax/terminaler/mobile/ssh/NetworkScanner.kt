@@ -7,12 +7,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 data class FoundDevice(val ip: String, val name: String, val banner: String, val description: String, val self: Boolean)
@@ -101,14 +102,17 @@ object NetworkScanner {
         null
     }
 
-    private suspend fun reverseName(ip: String): String = withTimeoutOrNull(1500) {
-        try {
+    // DNS-Abfragen lassen sich nicht abbrechen: in eigenen Threads starten und höchstens 1,5 s warten.
+    private val dnsPool = Executors.newCachedThreadPool { r -> Thread(r, "Terminaler-DNS").apply { isDaemon = true } }
+
+    private fun reverseName(ip: String): String = try {
+        dnsPool.submit<String> {
             val name = InetAddress.getByName(ip).canonicalHostName
             if (name == ip) "" else name
-        } catch (_: Exception) {
-            ""
-        }
-    } ?: ""
+        }.get(1500, TimeUnit.MILLISECONDS)
+    } catch (_: Exception) {
+        ""
+    }
 
     fun describe(banner: String): String = when {
         !banner.startsWith("SSH-") -> "Unbekanntes Gerät"

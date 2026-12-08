@@ -1,10 +1,10 @@
 # JSch lädt Algorithmen per Reflection über ihren Klassennamen.
 -keep class com.jcraft.jsch.** { *; }
 -dontwarn com.jcraft.jsch.**
-# Bouncy Castle (Ed25519/Curve25519 für JSch)
--keep class org.bouncycastle.math.ec.rfc8032.** { *; }
--keep class org.bouncycastle.math.ec.rfc7748.** { *; }
--keep class org.bouncycastle.crypto.** { *; }
+
+# Bouncy Castle braucht keine eigenen Keep-Regeln: JSch (com.jcraft.jsch.bc.*) greift direkt auf die
+# benötigten Klassen zu, R8 behält genau diese. Geprüft mit einer echten Verbindung zu OpenSSH 9.6
+# (sntrup761, curve25519, Ed25519, ChaCha20-Poly1305 u. a.) mit R8-verkleinertem JSch + Bouncy Castle.
 -dontwarn org.bouncycastle.**
 -dontwarn org.ietf.jgss.**
 -dontwarn org.slf4j.**

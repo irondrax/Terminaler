@@ -95,8 +95,8 @@ class TerminalController(
 
     // ---------- Ausgabe vom Server ----------
 
-    override fun write(data: ByteArray) {
-        synchronized(pending) { pending.write(data) }
+    override fun write(data: ByteArray, length: Int) {
+        synchronized(pending) { pending.write(data, 0, length) }
         if (flushScheduled.compareAndSet(false, true)) main.postDelayed(::flush, 12)
     }
 

@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 /** Verschlüsselung für gespeicherte Passwörter. */
 interface SecretCipher {
@@ -22,23 +25,34 @@ class StoreException(message: String) : Exception(message)
 class Store(
     private val file: File,
     private val cipher: SecretCipher,
+    /** Schreibt die Datei im Hintergrund, damit die Oberfläche nie auf das Speichern wartet. */
+    private val writer: Executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "Terminaler-Speichern").apply { isDaemon = true }
+    },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
-        prettyPrint = true
     }
+
+    /** Neuester noch nicht geschriebener Stand (mehrere schnelle Änderungen = ein Schreibvorgang). */
+    private val pendingWrite = AtomicReference<StoreData?>(null)
 
     private val _data = MutableStateFlow(load())
     val data: StateFlow<StoreData> = _data.asStateFlow()
 
     private val current: StoreData get() = _data.value
 
-    private fun load(): StoreData = try {
-        if (file.exists()) json.decodeFromString(StoreData.serializer(), file.readText()) else StoreData()
-    } catch (_: Exception) {
-        StoreData()
+    private fun load(): StoreData {
+        if (!file.exists()) return StoreData()
+        return try {
+            json.decodeFromString(StoreData.serializer(), file.readText())
+        } catch (_: Exception) {
+            // Unlesbare Datei nicht beim nächsten Speichern überschreiben, sondern aufheben.
+            runCatching { file.renameTo(File(file.path + ".unlesbar-" + clock())) }
+            StoreData()
+        }
     }
 
     @Synchronized
@@ -50,6 +64,14 @@ class Store(
     }
 
     private fun save(d: StoreData) {
+        if (pendingWrite.getAndSet(d) != null) return // Schreibvorgang ist schon angemeldet
+        writer.execute {
+            val latest = pendingWrite.getAndSet(null) ?: return@execute
+            runCatching { writeFile(latest) }
+        }
+    }
+
+    private fun writeFile(d: StoreData) {
         file.parentFile?.mkdirs()
         val tmp = File(file.path + ".tmp")
         tmp.writeText(json.encodeToString(StoreData.serializer(), d))

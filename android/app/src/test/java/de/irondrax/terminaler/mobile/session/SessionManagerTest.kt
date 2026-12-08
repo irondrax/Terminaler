@@ -38,7 +38,7 @@ class SessionManagerTest {
     private class Sink : TerminalSink {
         val out = ByteArrayOutputStream()
         var resets = 0
-        override fun write(data: ByteArray) = synchronized(out) { out.write(data) }
+        override fun write(data: ByteArray, length: Int) = synchronized(out) { out.write(data, 0, length) }
         override fun reset() { resets++ }
         fun text() = synchronized(out) { out.toString(Charsets.UTF_8) }
     }

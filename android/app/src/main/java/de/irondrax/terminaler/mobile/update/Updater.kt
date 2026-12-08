@@ -27,7 +27,8 @@ sealed interface UpdateState {
     data class Available(val release: AppRelease) : UpdateState
     data class Downloading(val release: AppRelease, val progress: Float) : UpdateState
     data class Downloaded(val release: AppRelease, val file: File) : UpdateState
-    data class Error(val message: String) : UpdateState
+    /** [release] ist gesetzt, wenn das Herunterladen fehlschlug (dann ist "Erneut versuchen" möglich). */
+    data class Error(val message: String, val release: AppRelease? = null) : UpdateState
 }
 
 data class AppRelease(val version: String, val apkUrl: String, val pageUrl: String, val notes: String)
@@ -103,7 +104,7 @@ class Updater(private val context: Context) {
     fun download() {
         val release = when (val s = _state.value) {
             is UpdateState.Available -> s.release
-            is UpdateState.Error -> return
+            is UpdateState.Error -> s.release ?: return
             else -> return
         }
         job = scope.launch {
@@ -118,7 +119,7 @@ class Updater(private val context: Context) {
                 }
                 UpdateState.Downloaded(release, file)
             } catch (_: Exception) {
-                UpdateState.Error("Das Update konnte nicht heruntergeladen werden.")
+                UpdateState.Error("Das Update konnte nicht heruntergeladen werden.", release)
             }
         }
     }

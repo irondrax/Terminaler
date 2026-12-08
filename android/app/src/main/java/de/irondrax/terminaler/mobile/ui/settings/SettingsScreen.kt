@@ -185,6 +185,7 @@ fun SettingsScreen(
                     OutlinedButton(
                         onClick = when (update) {
                             is UpdateState.Available -> onDownloadUpdate
+                            is UpdateState.Error -> if (update.release != null) onDownloadUpdate else onCheckUpdate
                             is UpdateState.Downloaded -> onInstallUpdate
                             else -> onCheckUpdate
                         },
@@ -194,6 +195,7 @@ fun SettingsScreen(
                         Text(
                             when (update) {
                                 is UpdateState.Available -> "Jetzt aktualisieren"
+                                is UpdateState.Error -> if (update.release != null) "Erneut versuchen" else "Nach Updates suchen"
                                 is UpdateState.Downloaded -> "Installieren"
                                 else -> "Nach Updates suchen"
                             },

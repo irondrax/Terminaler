@@ -50,7 +50,8 @@ data class HostKeyPrompt(
 
 /** Empfänger für die Ausgabe des Servers (das Terminal auf dem Bildschirm). */
 interface TerminalSink {
-    fun write(data: ByteArray)
+    /** Neue Ausgabe. [data] wird danach wiederverwendet: nur die ersten [length] Bytes gelten, bei Bedarf kopieren. */
+    fun write(data: ByteArray, length: Int)
     fun reset()
 }
 
@@ -76,7 +77,7 @@ class SessionManager(
 
     // Bisherige Ausgabe, damit ein neu aufgebautes Terminal (z. B. nach dem Zurückkehren in die App) sie wieder zeigt.
     private val replayLock = Any()
-    private var replay = ByteArray(0)
+    private val replay = ReplayBuffer(REPLAY_LIMIT)
     private var sink: TerminalSink? = null
 
     val currentServer: Server? get() = _state.value.server
@@ -96,21 +97,25 @@ class SessionManager(
         }
 
         synchronized(replayLock) {
-            replay = ByteArray(0)
+            replay.clear()
             sink?.reset()
         }
         _state.value = SessionState.Connecting(server)
 
         val conn = SshConnection(
             verifyHostKey = { info -> verifyHostKey(gen, info) },
-            onData = { buf, n -> if (gen == generation) deliver(buf.copyOf(n)) },
+            onData = { buf, n -> if (gen == generation) deliver(buf, n) },
             onClose = { reason -> scope.launch { handleClose(gen, server, reason) } },
         )
         connection = conn
         scope.launch {
             try {
                 conn.connect(ConnectParams(server.host, server.port, server.username, pw, cols, rows))
-                if (gen != generation) return@launch
+                if (gen != generation) {
+                    // Inzwischen abgebrochen oder neu verbunden: diese Verbindung nicht offen lassen.
+                    conn.disconnect()
+                    return@launch
+                }
                 if (!usedSaved && rememberPassword) store.setServerSecret(server.id, pw)
                 store.touchServer(server.id)
                 val updated = store.getServer(server.id) ?: server
@@ -160,22 +165,17 @@ class SessionManager(
         if (wasConnected) _state.value = SessionState.Ended(_state.value.server ?: server, reason.error)
     }
 
-    private fun deliver(data: ByteArray) {
+    private fun deliver(buf: ByteArray, n: Int) {
         synchronized(replayLock) {
-            replay = if (replay.size + data.size > REPLAY_LIMIT) {
-                val keep = (REPLAY_LIMIT - data.size).coerceAtLeast(0)
-                replay.copyOfRange(replay.size - keep.coerceAtMost(replay.size), replay.size) + data
-            } else {
-                replay + data
-            }
-            sink?.write(data)
+            replay.append(buf, 0, n)
+            sink?.write(buf, n)
         }
     }
 
     /** Verbindet ein Terminal mit der Sitzung und liefert die bisherige Ausgabe zum Nachzeichnen. */
     fun attach(newSink: TerminalSink): ByteArray = synchronized(replayLock) {
         sink = newSink
-        replay.copyOf()
+        replay.toByteArray()
     }
 
     fun detach(old: TerminalSink) = synchronized(replayLock) {
