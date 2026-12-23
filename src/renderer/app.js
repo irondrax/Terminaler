@@ -187,7 +187,8 @@ function renderServers() {
     );
     const go = () => connectTo(s);
     card.addEventListener('click', go);
-    card.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    // Nur wenn die Karte selbst den Fokus hat – nicht, wenn Enter auf dem Stift-Knopf gedrückt wird
+    card.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === card) go(); });
     grid.append(card);
   }
 }
@@ -223,6 +224,7 @@ function openServerDialog(server = null) {
   form.keyPath.value = server ? server.keyPath || '' : '';
   form.password.value = '';
   form.password.type = 'password';
+  form.querySelector('[data-reveal]').classList.remove('on');
   form.password.placeholder = server && server.hasSavedPassword
     ? '•••••••• (gespeichert – leer lassen zum Behalten)'
     : 'Passwort des Benutzers';
@@ -438,7 +440,8 @@ term.attachCustomKeyEventHandler((e) => {
   if (term.hasSelection() && state.connected) {
     const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
     const isDelete = plain && (e.key === 'Backspace' || e.key === 'Delete');
-    const isTyping = plain && e.key.length === 1;
+    // AltGr meldet Windows als Strg+Alt – damit getippte Zeichen (@, |, ~ …) zählen auch als Tippen
+    const isTyping = (plain || e.getModifierState('AltGraph')) && e.key.length === 1;
     const isCut = e.ctrlKey && !e.altKey && !e.shiftKey && key === 'x';
     if (isDelete || isTyping || isCut) {
       const text = term.getSelection();
@@ -520,7 +523,9 @@ $('#terminal').addEventListener('mouseup', (e) => {
 async function pasteIntoTerminal() {
   if (!state.connected) return;
   const text = await api.clipboard.read();
-  if (text) term.paste(text);
+  if (!text) return;
+  if (term.hasSelection()) deleteSelectionInInput(); // markierten Text im Befehl ersetzen
+  term.paste(text);
 }
 
 $('#terminal-wrap').addEventListener('wheel', (e) => {
@@ -543,24 +548,38 @@ term.onData((data) => {
 });
 
 // Der Befehl wird erst gelesen, wenn der Server die Eingabe vollständig zurückgeschickt hat
-// (der Cursor ist dann in der nächsten Zeile). So fehlt auch bei schnellem Tippen nichts.
+// (erster Zeilenumbruch nach Enter). So fehlt auch bei schnellem Tippen nichts.
+// Die Zeile wird über einen Marker verfolgt: Ist der Rückblick voll, verschieben sich die Zeilennummern.
 let pendingCapture = null;
 
 function scheduleCapture() {
   const buf = term.buffer.active;
   if (buf.type === 'alternate') return; // z. B. in nano oder htop
   if (pendingCapture) finishCapture();
-  pendingCapture = { y: HistoryCapture.logicalLineStart(buf), timer: setTimeout(finishCapture, 1500) };
+  const offset = HistoryCapture.logicalLineStart(buf) - (buf.baseY + buf.cursorY);
+  pendingCapture = { marker: term.registerMarker(offset), timer: setTimeout(finishCapture, 1500) };
+}
+
+function cancelCapture() {
+  const p = pendingCapture;
+  pendingCapture = null;
+  if (!p) return -1;
+  clearTimeout(p.timer);
+  const line = p.marker ? p.marker.line : -1; // -1: Zeile ist schon aus dem Rückblick gefallen
+  if (p.marker) p.marker.dispose();
+  return line;
 }
 
 function finishCapture() {
-  const p = pendingCapture;
-  if (!p) return;
-  pendingCapture = null;
-  clearTimeout(p.timer);
-  const cmd = HistoryCapture.extractCommand(HistoryCapture.logicalLineAt(term.buffer.normal, p.y));
+  const line = cancelCapture();
+  if (line < 0) return;
+  const cmd = HistoryCapture.extractCommand(HistoryCapture.logicalLineAt(term.buffer.normal, line));
   if (cmd) addToHistory(cmd);
 }
+
+term.onLineFeed(() => {
+  if (pendingCapture) finishCapture();
+});
 
 let ackBytes = 0;
 let ackTimer = null;
@@ -577,10 +596,6 @@ api.ssh.onData((data) => {
     ackBytes += len;
     if (ackBytes >= 128 * 1024) sendAck();
     else if (!ackTimer) ackTimer = setTimeout(sendAck, 20);
-
-    if (!pendingCapture) return;
-    const buf = term.buffer.active;
-    if (buf.type === 'alternate' || HistoryCapture.logicalLineStart(buf) !== pendingCapture.y) finishCapture();
   });
 });
 
@@ -677,7 +692,7 @@ async function connectTo(server, extra = {}) {
   $('#session-sub').textContent = `${server.username}@${server.host}`;
   showView('session');
   applyLayoutSettings();
-  if (pendingCapture) { clearTimeout(pendingCapture.timer); pendingCapture = null; }
+  cancelCapture();
   term.reset();
   showOverlay({
     kind: 'busy',
@@ -691,6 +706,7 @@ async function connectTo(server, extra = {}) {
   fitTerminal();
 
   const r = await api.ssh.connect({ serverId: server.id, cols: term.cols, rows: term.rows, ...extra });
+  if (!r.ok && $('#dlg-hostkey').open) $('#dlg-hostkey').close(); // Server hat beim Warten auf die Antwort aufgelegt
   if (r.aborted || !state.connecting || state.current !== server) return; // abgebrochen
   state.connecting = false;
 
@@ -769,6 +785,7 @@ function askPassword(server, { passphrase = false, error = null } = {}) {
   const form = $('#form-password');
   form.reset();
   form.password.type = 'password';
+  form.querySelector('[data-reveal]').classList.remove('on');
   $('#pw-title').textContent = passphrase ? 'Schlüssel-Passwort' : 'Passwort eingeben';
   $('#pw-label').textContent = passphrase ? 'Passwort der Schlüsseldatei' : 'Passwort';
   $('#pw-text').textContent = passphrase
@@ -1222,6 +1239,8 @@ function handleUpdateStatus(st) {
     action.textContent = 'Erneut versuchen';
     action.onclick = () => api.update.check();
     $('#ub-dismiss').hidden = false;
+  } else if (st.state === 'none') {
+    banner.hidden = true; // z. B. nach "Erneut versuchen": es gibt nichts zu aktualisieren
   }
 
   if (state.manualUpdateCheck) {

@@ -5,8 +5,16 @@ const assert = require('node:assert');
 const { Server, utils } = require('ssh2');
 const { SshSession } = require('../src/main/ssh');
 
+/** ssh2 erzeugt selten einen ungültigen Schlüssel ("Malformed OpenSSH private key") – dann neu erzeugen. */
+function newHostKey() {
+  for (;;) {
+    const key = utils.generateKeyPairSync('ed25519').private;
+    if (!(utils.parseKey(key) instanceof Error)) return key;
+  }
+}
+
 function startServer() {
-  const hostKey = utils.generateKeyPairSync('ed25519').private;
+  const hostKey = newHostKey();
   const server = new Server({ hostKeys: [hostKey] }, (client) => {
     client.on('authentication', (ctx) => {
       if (ctx.method === 'password' && ctx.username === 'matthias' && ctx.password === 'richtig') return ctx.accept();
@@ -108,4 +116,28 @@ test('Kein SSH-Dienst: Hinweis auf openssh-server', async () => {
     s.connect({ host: '127.0.0.1', port, username: 'x', password: 'y' }),
     (err) => /openssh-server/.test(err.friendly.detail),
   );
+});
+
+test('Verbindungsabbruch zwischen Anmeldung und Shell ergibt eine Fehlermeldung', async () => {
+  const hostKey = newHostKey();
+  const server = new Server({ hostKeys: [hostKey] }, (client) => {
+    client.on('authentication', (ctx) => ctx.accept());
+    client.on('ready', () => {
+      client.on('session', (accept) => {
+        accept();
+        // Shell-Anfrage nie beantworten, stattdessen die Verbindung kappen
+        setTimeout(() => client.end(), 50);
+      });
+    });
+    client.on('error', () => {});
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const s = new SshSession({ verifyHostKey: async () => true, onData: () => {}, onClose: () => {} });
+  const result = await Promise.race([
+    s.connect({ host: '127.0.0.1', port: server.address().port, username: 'x', password: 'y' }).then(() => 'verbunden', (e) => e),
+    new Promise((r) => setTimeout(() => r('hängt'), 5000)),
+  ]);
+  assert.notStrictEqual(result, 'hängt');
+  assert.ok(result instanceof Error && result.friendly, 'verständliche Fehlermeldung');
+  server.close();
 });

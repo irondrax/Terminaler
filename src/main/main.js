@@ -22,7 +22,8 @@ const Themes = require('../renderer/themes');
 app.setAppUserModelId('de.irondrax.terminaler');
 nativeTheme.themeSource = 'dark';
 
-if (!app.requestSingleInstanceLock()) {
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
   app.quit();
 }
 
@@ -63,6 +64,9 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      // Auch minimiert alle Ausgaben sofort verarbeiten. Sonst drosselt Chromium die Oberfläche
+      // im Hintergrund, und über den Gegendruck würde z. B. ein laufendes "apt upgrade" ausgebremst.
+      backgroundThrottling: false,
     },
   });
 
@@ -104,6 +108,7 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return; // Terminaler läuft schon – das vorhandene Fenster wird nach vorne geholt
   Menu.setApplicationMenu(null);
 
   store = new Store(path.join(app.getPath('userData'), 'terminaler-data.json'), {
@@ -338,6 +343,7 @@ async function connect(args) {
   });
 
   connecting = s;
+  flow = myFlow;
   try {
     await s.connect(opts);
   } catch (err) {
@@ -349,7 +355,17 @@ async function connect(args) {
       // Gespeichertes Passwort stimmt nicht mehr -> neu abfragen.
       return { ok: false, needPassword: true, error: { title: 'Gespeichertes Passwort stimmt nicht mehr', detail: 'Bitte gib dein aktuelles Passwort ein.' } };
     }
-    return { ok: false, needPassword: authFailed && server.authType !== 'key', error: friendly };
+    if (authFailed && server.authType === 'key') {
+      return {
+        ok: false,
+        error: {
+          title: 'Schlüssel wurde abgelehnt',
+          detail: 'Der Server kennt diesen Schlüssel nicht. Prüfe Benutzername und Schlüsseldatei, '
+            + 'oder hinterlege den öffentlichen Schlüssel auf dem Server in ~/.ssh/authorized_keys.',
+        },
+      };
+    }
+    return { ok: false, needPassword: authFailed, error: friendly };
   }
 
   if (connecting === s) connecting = null;
@@ -359,7 +375,6 @@ async function connect(args) {
   }
 
   session = s;
-  flow = myFlow;
   if (server.authType !== 'key' && args.password && args.rememberPassword) {
     store.setServerSecret(server.id, args.password);
   }

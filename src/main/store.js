@@ -41,6 +41,7 @@ class Store {
     this.dirty = false;
     this.timer = null;
     this.writing = null;
+    this.generation = 0; // steigt bei jedem sofortigen Speichern (flushSync)
     this.data = this._load();
   }
 
@@ -56,7 +57,13 @@ class Store {
         knownHosts: raw.knownHosts || {},
         servers: Array.isArray(raw.servers) ? raw.servers : [],
       };
-    } catch (_) {
+    } catch (err) {
+      if (err && err.code !== 'ENOENT') {
+        // Datei vorhanden, aber unlesbar: sichern statt beim nächsten Speichern zu überschreiben
+        try {
+          fs.renameSync(this.filePath, `${this.filePath}.defekt-${Date.now()}`);
+        } catch (_) { /* nichts zu sichern */ }
+      }
       return DEFAULTS();
     }
   }
@@ -83,11 +90,18 @@ class Store {
     this.dirty = false;
     const json = JSON.stringify(this.data);
     const tmp = this.filePath + '.tmp';
+    const generation = this.generation;
     this.writing = (async () => {
       try {
         await fs.promises.mkdir(path.dirname(this.filePath), { recursive: true });
         await fs.promises.writeFile(tmp, json, 'utf8');
-        await fs.promises.rename(tmp, this.filePath);
+        // Wurde inzwischen sofort gespeichert (z. B. beim Beenden), sind diese Daten veraltet.
+        if (generation !== this.generation) {
+          await fs.promises.unlink(tmp).catch(() => {});
+          return;
+        }
+        // Synchron, damit zwischen Prüfung und Umbenennen nichts dazwischenkommen kann
+        fs.renameSync(tmp, this.filePath);
       } catch (_) {
         this.dirty = true; // beim nächsten Mal erneut versuchen
       }
@@ -102,8 +116,10 @@ class Store {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    if (!this.dirty) return;
+    // Auch speichern, wenn gerade ein Hintergrund-Vorgang läuft: Beim Beenden würde er nicht mehr fertig.
+    if (!this.dirty && !this.writing) return;
     this.dirty = false;
+    this.generation++;
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     const tmp = this.filePath + '.sync.tmp';
     fs.writeFileSync(tmp, JSON.stringify(this.data), 'utf8');
