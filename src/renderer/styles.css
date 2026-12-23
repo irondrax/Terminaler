@@ -468,6 +468,21 @@ input:disabled { opacity: .5; }
   flex-direction: column;
 }
 
+/* Grafischer Desktop des Servers */
+.desktop-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #000;
+}
+.desktop-screen { width: 100%; height: 100%; }
+
+/* Feste Breite: "Desktop" und "Terminal" sind gleich breit, nichts verrutscht beim Umschalten */
+#btn-desktop { min-width: 98px; }
+
 /* Das Terminal liegt als abgesetzte Karte mit farbiger Oberkante im Fenster */
 .terminal-wrap {
   position: relative;

@@ -12,6 +12,7 @@ Fürs Handy gibt es **[Terminaler Mobile](#terminaler-mobile-android)**, die And
 - **Server mit einem Klick verbinden:** Adresse, Benutzername und Passwort werden einmal gespeichert. Das Passwort wird mit deinem Windows-Konto verschlüsselt.
 - **Server im Netzwerk suchen:** Wenn du die IP-Adresse nicht kennst, klicke im Dialog auf „Im Netzwerk suchen“.
 - **Vollwertiges Terminal:** Auch Programme wie `nano`, `htop` oder `top` funktionieren.
+- **Grafischer Desktop:** Der Knopf „Desktop“ zeigt eine eigene Cinnamon-Sitzung des Servers im Fenster: Ordner öffnen, Programme starten, Dokumente bearbeiten. Kopieren und Einfügen klappt zwischen Windows und Linux. Der Desktop läuft weiter, wenn du trennst; er endet, wenn du dich darin abmeldest. Alles läuft durch die SSH-Verbindung, es wird kein Port geöffnet. Einmalig nötig auf dem Server: `sudo apt install tigervnc-standalone-server` (Terminaler bietet das von selbst an).
 - **Alles direkt im Terminal:** Du tippst wie gewohnt direkt ins Terminal. Wie in einem Texteditor setzt ein Mausklick den Cursor an die Stelle im Befehl, und markierter Text lässt sich löschen, überschreiben oder ausschneiden.
 - **Befehlsverlauf:**
   - Die Seitenleiste zeigt alle bisherigen Befehle. Ein Klick schreibt den Befehl ins Terminal (zum Anpassen, dann Enter), ein Doppelklick (oder ▶) führt ihn sofort aus.

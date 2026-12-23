@@ -221,6 +221,36 @@ class SshSession {
     if (this.stream && !this.closed) this.stream.write(data);
   }
 
+  /** Führt einen Befehl neben der Shell aus (eigener Kanal) und liefert dessen Ausgabe. */
+  run(command, input = '', timeoutMs = 60000) {
+    return new Promise((resolve, reject) => {
+      if (!this.client || this.closed) { reject(new Error('Nicht verbunden')); return; }
+      this.client.exec(command, (err, stream) => {
+        if (err) { reject(err); return; }
+        const out = [];
+        const timer = setTimeout(() => {
+          stream.close();
+          reject(new Error('Der Server antwortet nicht.'));
+        }, timeoutMs);
+        stream.on('data', (d) => out.push(d));
+        stream.stderr.resume();
+        stream.on('close', () => {
+          clearTimeout(timer);
+          resolve(Buffer.concat(out).toString('utf8'));
+        });
+        stream.end(input);
+      });
+    });
+  }
+
+  /** Verbindet sich durch SSH mit einem Unix-Socket auf dem Server. */
+  openSocket(socketPath) {
+    return new Promise((resolve, reject) => {
+      if (!this.client || this.closed) { reject(new Error('Nicht verbunden')); return; }
+      this.client.openssh_forwardOutStreamLocal(socketPath, (err, stream) => (err ? reject(err) : resolve(stream)));
+    });
+  }
+
   /** Server-Ausgabe kurz anhalten/fortsetzen (Gegendruck, wenn die Anzeige nicht hinterherkommt). */
   pause() {
     if (this.stream && !this.closed) this.stream.pause();

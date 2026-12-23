@@ -34,6 +34,10 @@
           <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
           <span>Verlauf</span>
         </button>
+        <button class="tb-btn" id="btn-desktop" hidden title="Grafischen Desktop des Servers anzeigen">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+          <span>Desktop</span>
+        </button>
         <button class="tb-btn danger" id="btn-disconnect" hidden title="Verbindung trennen">
           <svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
           <span>Trennen</span>
@@ -114,6 +118,17 @@
 
       <!-- Terminal-Ansicht -->
       <section class="view" id="view-session" hidden>
+        <div class="desktop-wrap" id="desktop-wrap" hidden>
+          <div class="desktop-screen" id="desktop-screen"></div>
+          <div class="overlay" id="desktop-overlay" hidden>
+            <div class="overlay-card">
+              <div class="spinner" id="desktop-spinner"></div>
+              <h2 id="desktop-title"></h2>
+              <p id="desktop-detail" class="muted"></p>
+              <div class="overlay-actions" id="desktop-actions"></div>
+            </div>
+          </div>
+        </div>
         <div class="session-main">
           <div class="terminal-wrap" id="terminal-wrap">
             <div id="terminal"></div>
@@ -386,6 +401,7 @@
   <script src="themes.js"></script>
   <script src="history-capture.js"></script>
   <script src="mouse-edit.js"></script>
+  <script src="desktop.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

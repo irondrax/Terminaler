@@ -1,0 +1,2 @@
+# Das Startskript läuft auf dem Linux-Server: immer Unix-Zeilenenden, auch wenn unter Windows gebaut wird
+*.sh text eol=lf

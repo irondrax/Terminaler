@@ -41,6 +41,15 @@ contextBridge.exposeInMainWorld('api', {
     onHostKey: (cb) => on('ssh:hostkey', cb),
   },
 
+  desktop: {
+    open: (width, height) => ipcRenderer.invoke('desktop:open', { width, height }),
+    attach: () => ipcRenderer.send('desktop:attach'),
+    write: (data) => ipcRenderer.send('desktop:write', data),
+    close: () => ipcRenderer.send('desktop:close'),
+    onData: (cb) => on('desktop:data', cb),
+    onClosed: (cb) => on('desktop:closed', cb),
+  },
+
   history: {
     get: (serverId) => ipcRenderer.invoke('history:get', serverId),
     add: (serverId, cmd) => ipcRenderer.invoke('history:add', { serverId, cmd }),

@@ -119,19 +119,22 @@ document.addEventListener('click', (e) => {
 // Ansichten
 // ---------------------------------------------------------------------------
 
+let desktopShown = false; // Desktop statt Terminal sichtbar?
+
 function showView(name) {
   $('#view-home').hidden = name !== 'home';
   $('#view-session').hidden = name !== 'session';
   const inSession = name === 'session';
   $('#session-info').hidden = !inSession;
   $('#btn-back').hidden = !inSession;
-  $('#btn-toggle-history').hidden = !inSession;
   updateSessionButtons();
   if (inSession) requestAnimationFrame(fitTerminal);
 }
 
 function updateSessionButtons() {
   const inSession = !$('#view-session').hidden;
+  $('#btn-desktop').hidden = !(inSession && state.connected);
+  $('#btn-toggle-history').hidden = !inSession || desktopShown;
   $('#btn-disconnect').hidden = !(inSession && (state.connected || state.connecting));
   const dot = $('#status-dot');
   dot.className = 'status-dot ' + (state.connected ? 'on' : state.connecting ? 'busy' : 'off');
@@ -383,7 +386,7 @@ let remoteSize = '';
 let remoteResizeTimer = null;
 
 function fitTerminal() {
-  if ($('#view-session').hidden) return;
+  if ($('#view-session').hidden || desktopShown) return;
   try {
     fitAddon.fit();
   } catch (_) { /* noch nicht sichtbar */ }
@@ -606,6 +609,7 @@ api.ssh.onClosed((reason) => {
   state.connecting = false;
   updateSessionButtons();
   if (!wasConnected) return;
+  showDesktop(false);
   if (reason && reason.error) {
     showOverlay({ kind: 'error', title: reason.error.title, detail: reason.error.detail, actions: closedActions() });
   } else {
@@ -685,6 +689,7 @@ function hideOverlay() {
 
 async function connectTo(server, extra = {}) {
   if (!server || state.connecting) return;
+  showDesktop(false);
   state.current = server;
   state.connecting = true;
   state.connected = false;
@@ -757,6 +762,7 @@ function cancelConnect() {
 }
 
 async function goHome() {
+  showDesktop(false);
   if (state.connected || state.connecting) {
     state.connecting = false;
     state.connected = false;
@@ -849,6 +855,75 @@ api.ssh.onHostKey((req) => {
   dlg.onclose = () => answer(false);
   dlg.showModal();
 });
+
+// ---------------------------------------------------------------------------
+// Grafischer Desktop
+// ---------------------------------------------------------------------------
+
+const INSTALL_DESKTOP = 'sudo apt install -y tigervnc-standalone-server';
+
+const desktopView = window.createDesktopView({
+  api,
+  target: $('#desktop-screen'),
+  onState: renderDesktopState,
+});
+
+/** Wechselt zwischen Terminal und Desktop. Beides läuft im Hintergrund weiter. */
+function showDesktop(on) {
+  if (!on) desktopView.close();
+  if (on === desktopShown) return;
+  desktopShown = on;
+  $('#desktop-wrap').hidden = !on;
+  $('.session-main').hidden = on;
+  const btn = $('#btn-desktop');
+  btn.classList.toggle('active', on);
+  btn.querySelector('span').textContent = on ? 'Terminal' : 'Desktop';
+  btn.title = on ? 'Zurück zum Terminal (der Desktop läuft weiter)' : 'Grafischen Desktop des Servers anzeigen';
+  applyLayoutSettings();
+  updateSessionButtons();
+  if (on) desktopView.open();
+  else if (state.connected) term.focus();
+}
+
+$('#btn-desktop').addEventListener('click', () => showDesktop(!desktopShown));
+
+function renderDesktopState({ status, detail }) {
+  const toTerminal = { label: 'Zum Terminal', onClick: () => showDesktop(false) };
+  const retry = (label) => ({ label, primary: true, onClick: () => desktopView.open() });
+  const views = {
+    starting: { busy: true, title: 'Desktop wird geöffnet …', text: 'Beim ersten Mal kann das einige Sekunden dauern.', actions: [toTerminal] },
+    'missing-vnc': {
+      title: 'Einmalige Einrichtung nötig',
+      text: 'Auf dem Server fehlt das Programm TigerVNC, das den Desktop überträgt. Klicke auf „Installieren“, '
+        + 'gib im Terminal dein Passwort ein (es bleibt beim Tippen unsichtbar) und warte, bis die Installation fertig ist. '
+        + 'Klicke danach wieder auf „Desktop“.',
+      actions: [{
+        label: 'Installieren',
+        primary: true,
+        onClick: () => { showDesktop(false); sendToTerminal(INSTALL_DESKTOP, true); },
+      }, toTerminal],
+    },
+    'missing-desktop': {
+      title: 'Keine grafische Oberfläche gefunden',
+      text: 'Auf dem Server ist weder Cinnamon noch MATE oder Xfce installiert.',
+      actions: [toTerminal],
+    },
+    closed: {
+      title: 'Desktop wurde geschlossen',
+      text: 'Du hast dich im Desktop abgemeldet, oder er wurde auf dem Server beendet.',
+      actions: [retry('Neu öffnen'), toTerminal],
+    },
+    failed: { title: 'Desktop konnte nicht geöffnet werden', text: detail || 'Unbekannter Fehler.', actions: [retry('Erneut versuchen'), toTerminal] },
+  };
+  const view = views[status];
+  $('#desktop-overlay').hidden = !view;
+  if (!view) return;
+  $('#desktop-spinner').hidden = !view.busy;
+  $('#desktop-title').textContent = view.title;
+  $('#desktop-detail').textContent = view.text;
+  $('#desktop-actions').replaceChildren(...view.actions.map((a) =>
+    el('button', { class: `btn ${a.primary ? 'primary' : 'secondary'}`, onclick: a.onClick }, a.label)));
+}
 
 // ---------------------------------------------------------------------------
 // Verlauf
@@ -1147,8 +1222,8 @@ function applyLayoutSettings() {
   const s = state.settings;
   applyThemes();
   if (term.options.fontSize !== s.fontSize) term.options.fontSize = s.fontSize;
-  $('#history-panel').hidden = !s.showHistory;
-  $('#history-splitter').hidden = !s.showHistory;
+  $('#history-panel').hidden = !s.showHistory || desktopShown;
+  $('#history-splitter').hidden = !s.showHistory || desktopShown;
   setHistoryWidth(s.historyWidth);
   $('#btn-toggle-history').classList.toggle('active', !!s.showHistory);
   requestAnimationFrame(fitTerminal);

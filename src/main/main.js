@@ -10,6 +10,7 @@ const lazy = (load) => { let m; return () => (m || (m = load())); };
 const sshModule = lazy(() => require('./ssh'));
 const sshUtils = lazy(() => require('ssh2').utils);
 const scannerModule = lazy(() => require('./scanner'));
+const desktopModule = lazy(() => require('./desktop'));
 
 // Ausgabe-Steuerung: Daten gebündelt an die Oberfläche schicken und den Server bremsen,
 // wenn die Anzeige mehr als HIGH_WATER Bytes im Rückstand ist.
@@ -32,6 +33,8 @@ let store = null;
 let session = null; // aktuelle SSH-Sitzung
 let connecting = null; // Sitzung, die gerade aufgebaut wird
 let flow = null; // Gegendruck-Zustand der aktuellen Sitzung
+let desktopStream = null; // Verbindung zum grafischen Desktop
+let desktopSeq = 0;
 let sessionSeq = 0;
 let allowQuit = false;
 const pendingHostKeys = new Map();
@@ -215,6 +218,18 @@ function registerIpc() {
     }
   });
 
+  // --- Grafischer Desktop ---
+  ipcMain.handle('desktop:open', (_e, size) => openDesktop(size || {}));
+  ipcMain.on('desktop:attach', () => {
+    const stream = desktopStream;
+    if (!stream) return;
+    stream.on('data', (d) => { if (stream === desktopStream) send('desktop:data', d); });
+  });
+  ipcMain.on('desktop:write', (_e, data) => {
+    if (desktopStream && data instanceof Uint8Array) desktopStream.write(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+  });
+  ipcMain.on('desktop:close', () => closeDesktop());
+
   // --- Verlauf ---
   ipcMain.handle('history:get', (_e, serverId) => store.getHistory(serverId));
   ipcMain.handle('history:add', (_e, { serverId, cmd }) => store.addHistory(serverId, cmd));
@@ -382,11 +397,52 @@ async function connect(args) {
   return { ok: true };
 }
 
+/** Öffnet den Desktop des Servers. Die Daten fließen erst nach 'desktop:attach', damit nichts verloren geht. */
+async function openDesktop({ width, height }) {
+  closeDesktop();
+  const mine = desktopSeq;
+  const s = session;
+  if (!s) return { status: 'failed', detail: 'Du bist nicht mit dem Server verbunden.' };
+  let result;
+  try {
+    result = await desktopModule().openDesktop(s, width, height);
+  } catch (err) {
+    result = { status: 'failed', detail: String(err.message || err) };
+  }
+  const { stream, ...info } = result;
+  if (mine !== desktopSeq || s !== session) {
+    if (stream) stream.destroy();
+    return { status: 'aborted', detail: '' };
+  }
+  if (stream) {
+    desktopStream = stream;
+    stream.on('error', () => {});
+    // 'end' reicht: Beendet sich der Desktop, schließt der Server nur seine Hälfte der Verbindung.
+    const ended = () => {
+      if (stream !== desktopStream) return;
+      closeDesktop();
+      send('desktop:closed');
+    };
+    stream.on('end', ended);
+    stream.on('close', ended);
+  }
+  return info;
+}
+
+/** Trennt nur die Anzeige; der Desktop läuft auf dem Server weiter. */
+function closeDesktop() {
+  desktopSeq++;
+  const stream = desktopStream;
+  desktopStream = null;
+  if (stream) stream.destroy();
+}
+
 /** Beendet laufende und gerade entstehende Verbindungen (ohne "getrennt"-Meldung an die Oberfläche). */
 function stopAllSessions() {
   sessionSeq++;
   for (const resolve of pendingHostKeys.values()) resolve(false);
   pendingHostKeys.clear();
+  closeDesktop();
   if (connecting) connecting.disconnect();
   if (session) session.disconnect();
   connecting = null;
