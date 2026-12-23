@@ -2,6 +2,7 @@ package de.irondrax.terminaler.mobile
 
 import android.app.Application
 import de.irondrax.terminaler.mobile.data.KeystoreCipher
+import de.irondrax.terminaler.mobile.data.Server
 import de.irondrax.terminaler.mobile.data.Store
 import de.irondrax.terminaler.mobile.session.ConnectionService
 import de.irondrax.terminaler.mobile.session.SessionManager
@@ -21,12 +22,15 @@ class TerminalerApp : Application() {
         store = Store(File(filesDir, "terminaler-data.json"), KeystoreCipher())
         sessions = SessionManager(store) { active, server ->
             if (active && server != null) {
-                ConnectionService.start(this, "Verbunden mit ${server.name}", "${server.username}@${server.address}")
+                showConnection(server)
             } else {
                 ConnectionService.stop(this)
             }
         }
         updater = Updater(this)
     }
+
+    fun showConnection(server: Server) =
+        ConnectionService.start(this, "Verbunden mit ${server.name}", "${server.username}@${server.address}")
 
 }

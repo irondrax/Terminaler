@@ -86,9 +86,9 @@ Die Android-Version funktioniert wie am PC und ist für die Bedienung mit dem Fi
 - **Verlauf** (Uhr-Symbol oben): alle bisherigen Befehle mit Suche. Antippen übernimmt den Befehl in die Befehlszeile, ▶ führt ihn sofort aus, ★ macht ihn zum Favoriten. Passwörter landen nie im Verlauf.
 - **Programme wie `nano`, `htop` oder `less`** funktionieren: Die App schaltet dafür automatisch auf **Direkteingabe** um (jede Taste geht sofort an den Server). Mit dem Knopf links neben dem Eingabefeld schaltest du auch selbst um.
 - **Passwortabfragen** (z. B. bei `sudo`) erkennt die App: Das Eingabefeld wird gelb, die Eingabe ist verdeckt und wird nicht gespeichert.
-  Ist das Passwort des Servers gespeichert, erscheint darüber **„Passwort per Fingerabdruck einfügen“**: Nach Fingerabdruck, Gesichtserkennung oder Geräte-PIN schickt die App das Passwort direkt ans Terminal. Sie tut das nur, solange das Terminal gerade nach einem Passwort fragt.
+  Ist das Passwort des Servers gespeichert, erscheint darüber **„Passwort per Fingerabdruck einfügen“**: Nach Fingerabdruck, Gesichtserkennung oder Geräte-PIN schickt die App das Passwort direkt ans Terminal. Sie tut das nur, solange das Terminal gerade nach einem Passwort fragt. Bei Abfragen für andere Rechner oder Dienste (z. B. `git push` zu GitHub) erscheint der Knopf nicht.
 - **Gesten:** Wischen scrollt durch die Ausgabe, zwei Finger ändern die Schriftgröße, langes Drücken öffnet „Text kopieren“.
-- **Verbindung bleibt offen,** wenn du kurz in eine andere App wechselst (mit Benachrichtigung und „Trennen“-Knopf).
+- **Verbindung bleibt offen,** wenn du kurz in eine andere App wechselst (mit Benachrichtigung und „Trennen“-Knopf). Ab Android 13 fragt die App dafür beim ersten Verbinden einmal nach der Erlaubnis für Benachrichtigungen.
 - **Designs:** Nachtblau, Polarlicht, Schwarz (AMOLED) und Tag, dazu die Terminal-Farben AMOLED, Klassisch, Neon und Retro-Grün, wie am PC.
 - **Automatische Updates:** Beim Start schaut die App auf GitHub nach einer neuen Version und installiert sie auf Knopfdruck.
 
