@@ -7,7 +7,7 @@
 
 (() => {
   const bridge = window.Android || {
-    send() {}, sendBinary() {}, resize() {}, ready() {}, tap() {}, longPress() {}, command() {}, promptState() {}, fontSize() {},
+    send() {}, sendBinary() {}, ack() {}, resize() {}, ready() {}, tap() {}, longPress() {}, command() {}, promptState() {}, fontSize() {},
   };
 
   const MIN_FONT = 8;
@@ -16,6 +16,7 @@
   let fontSize = 13;
   let term = null;
   let fit = null;
+  let replaying = 0;
 
   function start() {
     term = new Terminal({
@@ -41,8 +42,9 @@
     }
 
     // Antworten des Terminals (z. B. auf Abfragen der Cursorposition) gehen an den Server.
-    term.onData((data) => bridge.send(data));
-    term.onBinary((data) => bridge.sendBinary(btoa(data)));
+    // Beim Nachzeichnen alter Ausgabe wurden die Abfragen schon beantwortet: nicht noch einmal senden.
+    term.onData((data) => { if (!replaying) bridge.send(data); });
+    term.onBinary((data) => { if (!replaying) bridge.sendBinary(btoa(data)); });
     term.onResize(({ cols, rows }) => bridge.resize(cols, rows));
 
     new ResizeObserver(() => scheduleFit()).observe(document.getElementById('terminal'));
@@ -201,7 +203,8 @@
       }
     };
     el.addEventListener('touchend', end, { capture: true, passive: false });
-    el.addEventListener('touchcancel', end, { capture: true, passive: false });
+    // Vom System abgebrochen (z. B. Zurück-Geste): kein Tippen, die Tastatur soll nicht aufgehen.
+    el.addEventListener('touchcancel', (e) => { touch = null; end(e); }, { capture: true, passive: false });
   }
 
   /** Positive Zahl = nach unten. In Programmen wie less oder nano werden Pfeiltasten gesendet. */
@@ -240,6 +243,8 @@
       atPrompt: !alt && HistoryCapture.looksLikePrompt(line),
       typed: !alt && !!HistoryCapture.extractCommand(line),
       password: !alt && HistoryCapture.looksLikePasswordPrompt(line),
+      // Abfrage für einen anderen Rechner oder Dienst: dort gehört das Server-Passwort nicht hin.
+      foreign: /@|:\/\//.test(line),
       app: !!term.modes.applicationCursorKeysMode,
     });
     if (s !== lastState) {
@@ -255,19 +260,42 @@
 
   let pendingCapture = null;
 
-  function scheduleCapture() {
+  /**
+   * text = null: den Befehl nach Enter aus der Prompt-Zeile lesen.
+   * Sonst: text merken, sobald er als Echo in genau dieser Zeile erscheint.
+   */
+  function scheduleCapture(text) {
     const buf = term.buffer.active;
     if (buf.type === 'alternate') return;
     if (pendingCapture) finishCapture();
-    pendingCapture = { y: HistoryCapture.logicalLineStart(buf), timer: setTimeout(finishCapture, 1500) };
+    // Ein Marker wandert mit, wenn alte Zeilen aus dem vollen Puffer fallen – eine feste Zeilennummer nicht.
+    const marker = term.registerMarker(HistoryCapture.logicalLineStart(buf) - (buf.baseY + buf.cursorY));
+    if (!marker) return;
+    pendingCapture = { marker, text, before: HistoryCapture.currentLine(buf).trimEnd(), timer: setTimeout(finishCapture, text ? 3000 : 1500) };
+  }
+
+  function dropCapture() {
+    if (!pendingCapture) return null;
+    const p = pendingCapture;
+    pendingCapture = null;
+    clearTimeout(p.timer);
+    p.line = p.marker.line >= 0 ? HistoryCapture.logicalLineAt(term.buffer.normal, p.marker.line) : '';
+    p.marker.dispose();
+    return p;
+  }
+
+  function isEcho(p, line) {
+    return line.startsWith(p.before) && line.slice(p.before.length).trim() === p.text;
   }
 
   function finishCapture() {
-    const p = pendingCapture;
+    const p = dropCapture();
     if (!p) return;
-    pendingCapture = null;
-    clearTimeout(p.timer);
-    const cmd = HistoryCapture.extractCommand(HistoryCapture.logicalLineAt(term.buffer.normal, p.y));
+    if (p.text) {
+      if (isEcho(p, p.line)) bridge.command(p.text);
+      return;
+    }
+    const cmd = HistoryCapture.extractCommand(p.line);
     if (cmd) bridge.command(cmd);
   }
 
@@ -275,7 +303,7 @@
     queueState();
     if (!pendingCapture) return;
     const buf = term.buffer.active;
-    if (buf.type === 'alternate' || HistoryCapture.logicalLineStart(buf) !== pendingCapture.y) finishCapture();
+    if (buf.type === 'alternate' || HistoryCapture.logicalLineStart(buf) !== pendingCapture.marker.line) finishCapture();
   }
 
   // ---------------------------------------------------------------------------
@@ -291,11 +319,20 @@
 
   window.T = {
     write(b64) {
-      if (term) term.write(decode(b64), afterWrite);
+      if (!term) return;
+      const data = decode(b64);
+      // Rückmeldung nach der Verarbeitung: Die App bremst den Server, wenn das Terminal nicht nachkommt.
+      term.write(data, () => { bridge.ack(data.length); afterWrite(); });
+    },
+    /** Bereits gezeigte Ausgabe nachzeichnen, ohne dass alte Abfragen erneut beantwortet werden. */
+    replay(b64) {
+      if (!term) return;
+      replaying++;
+      term.write(decode(b64), () => { replaying--; afterWrite(); });
     },
     reset() {
       if (!term) return;
-      if (pendingCapture) { clearTimeout(pendingCapture.timer); pendingCapture = null; }
+      dropCapture();
       term.reset();
       showCursor();
       lastState = '';
@@ -311,13 +348,24 @@
     },
     /** Vor dem Senden von Enter aufrufen: merkt sich den Befehl, sobald der Server ihn bestätigt hat. */
     captureEnter() {
-      if (term) scheduleCapture();
+      if (term) scheduleCapture(null);
+    },
+    /**
+     * Vor dem Senden eines Befehls aus der Befehlszeile aufrufen. Er kommt nur in den Verlauf, wenn ein
+     * Shell-Prompt zu sehen ist oder der Server ihn sichtbar zurückschickt – verdeckte Eingaben also nie.
+     */
+    captureText(text) {
+      if (!term || !text.trim()) return;
+      const buf = term.buffer.active;
+      if (buf.type !== 'alternate' && HistoryCapture.looksLikePrompt(HistoryCapture.currentLine(buf))) bridge.command(text);
+      else if (text.trim().length > 1) scheduleCapture(text.trim());
     },
     scrollToBottom() {
       if (term) term.scrollToBottom();
     },
+    /** Gebündelt: Beim Ein-/Ausblenden der Tastatur ändert sich die Größe in vielen kleinen Schritten. */
     fit() {
-      doFit();
+      scheduleFit();
     },
     /** Text des Terminals (für "Text kopieren"). */
     text(maxLines) {

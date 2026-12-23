@@ -22,6 +22,15 @@ test('erkennt Passwortabfragen', () => {
   assert.ok(H.looksLikePasswordPrompt('[sudo] Passwort für matthias: '));
   assert.ok(H.looksLikePasswordPrompt('Enter passphrase for key: '));
   assert.ok(!H.looksLikePasswordPrompt('matthias@mint:~$ '));
+  // Mit Doppelpunkt im Text, PIN und Codes
+  assert.ok(H.looksLikePasswordPrompt("Password for 'https://gg@github.com': "));
+  assert.ok(H.looksLikePasswordPrompt('Password for user gg (db:5432): '));
+  assert.ok(H.looksLikePasswordPrompt('Enter PIN for authenticator: '));
+  assert.ok(H.looksLikePasswordPrompt('Verification code: '));
+  // Befehle und normale Ausgaben sind keine Abfragen
+  assert.ok(!H.looksLikePasswordPrompt('gg@mint:~$ grep password:'));
+  assert.ok(!H.looksLikePasswordPrompt('Shipping address: '));
+  assert.ok(!H.looksLikePasswordPrompt('Passwort wurde geändert.'));
 });
 
 test('liest umgebrochene Zeilen aus dem Buffer', () => {

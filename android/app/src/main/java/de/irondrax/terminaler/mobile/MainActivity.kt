@@ -1,11 +1,16 @@
 package de.irondrax.terminaler.mobile
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +25,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.irondrax.terminaler.mobile.data.Server
@@ -73,6 +80,7 @@ private fun App(vm: AppViewModel) {
     LaunchedEffect(Unit) {
         vm.messages.collect { snackbar.showSnackbar(it) }
     }
+    AskForNotifications(vm, session)
 
     Box(Modifier.fillMaxSize()) {
         when (val s = screen) {
@@ -147,6 +155,29 @@ private fun App(vm: AppViewModel) {
                 .imePadding()
                 .padding(bottom = if (screen == Screen.Session) 150.dp else 80.dp),
         )
+    }
+}
+
+/**
+ * Ab Android 13 zeigt das Handy die Verbindungs-Benachrichtigung mit "Trennen" nur mit Erlaubnis.
+ * Einmal fragen, sobald die erste Verbindung steht; ohne Erlaubnis funktioniert alles andere weiter.
+ */
+@Composable
+private fun AskForNotifications(vm: AppViewModel, session: SessionState) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val app = LocalContext.current.applicationContext as TerminalerApp
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // Die Benachrichtigung wurde ohne Erlaubnis verschluckt: jetzt noch einmal anzeigen.
+        val connected = vm.sessions.state.value as? SessionState.Connected
+        if (granted && connected != null) app.showConnection(connected.server)
+    }
+    val connected = session is SessionState.Connected
+    LaunchedEffect(connected) {
+        if (!connected || vm.store.settings.notificationsAsked) return@LaunchedEffect
+        vm.updateSettings { it.copy(notificationsAsked = true) }
+        if (ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 }
 

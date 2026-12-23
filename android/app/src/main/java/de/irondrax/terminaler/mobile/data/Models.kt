@@ -43,6 +43,8 @@ data class Settings(
     val suggestions: Boolean = true,
     /** Tastenleiste (Esc, Tab, Strg, Pfeile …) anzeigen. */
     val keyBar: Boolean = true,
+    /** Die Erlaubnis für die Verbindungs-Benachrichtigung wurde schon einmal angefragt. */
+    val notificationsAsked: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_FONT_SIZE = 13

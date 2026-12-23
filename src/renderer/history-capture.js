@@ -12,7 +12,8 @@
   const PROMPT_RE = /^(?:\([^)]*\)\s*)*[\w.\-]+@[\w.\-]+(?::[^$#]*)?[$#] ?(.*)$/;
   // Einfache Prompts wie "bash-5.1$ " oder "[user@host dir]$ "
   const ALT_PROMPT_RE = /^(?:\[[^\]]+\]|bash-[\d.]+|sh-[\d.]+)[$#] ?(.*)$/;
-  const PASSWORD_RE = /(passwor[dt]|passphrase|kennwort|\[sudo\]|password for)[^:]*:\s*$/i;
+  // Auch mit Doppelpunkt im Text, z. B.  Password for 'https://name@github.com':  sowie PIN- und Code-Abfragen.
+  const PASSWORD_RE = /(passwor[dt]|passphrase|kennwort|\[sudo\]|\bpin\b|\btoken\b|(verification|one-time|security) code|bestätigungscode).*:\s*$/i;
 
   /** Liefert den Befehl hinter dem Prompt oder null, wenn die Zeile kein Shell-Prompt ist. */
   function extractCommand(line) {
@@ -38,6 +39,8 @@
   }
 
   function looksLikePasswordPrompt(line) {
+    // Ein Befehl hinter dem Shell-Prompt (z. B. "grep password:") ist keine Abfrage.
+    if (looksLikePrompt(line)) return false;
     return PASSWORD_RE.test(String(line || '').replace(/\s+$/, ' '));
   }
 

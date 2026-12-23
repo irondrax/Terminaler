@@ -53,7 +53,12 @@ interface TerminalSink {
     /** Neue Ausgabe. [data] wird danach wiederverwendet: nur die ersten [length] Bytes gelten, bei Bedarf kopieren. */
     fun write(data: ByteArray, length: Int)
     fun reset()
+    /** Wartet kurz, wenn das Terminal mit der Verarbeitung nicht nachkommt (wird im Lese-Thread aufgerufen). */
+    fun awaitCapacity() = Unit
 }
+
+/** Bisherige Ausgabe: [shown] war schon in einem Terminal zu sehen, [unseen] noch nicht. */
+class Replay(val shown: ByteArray, val unseen: ByteArray)
 
 /**
  * Hält die aktive SSH-Sitzung – unabhängig vom Bildschirm, damit sie z. B. beim Drehen des Handys
@@ -79,6 +84,8 @@ class SessionManager(
     private val replayLock = Any()
     private val replay = ReplayBuffer(REPLAY_LIMIT)
     private var sink: TerminalSink? = null
+    /** So viele Bytes am Ende von [replay] hat noch kein Terminal bekommen. */
+    private var unseen = 0
 
     val currentServer: Server? get() = _state.value.server
 
@@ -98,6 +105,7 @@ class SessionManager(
 
         synchronized(replayLock) {
             replay.clear()
+            unseen = 0
             sink?.reset()
         }
         _state.value = SessionState.Connecting(server)
@@ -168,14 +176,18 @@ class SessionManager(
     private fun deliver(buf: ByteArray, n: Int) {
         synchronized(replayLock) {
             replay.append(buf, 0, n)
-            sink?.write(buf, n)
-        }
+            sink?.write(buf, n) ?: run { unseen = minOf(unseen + n, replay.length) }
+            sink
+        }?.awaitCapacity() // außerhalb der Sperre warten
     }
 
     /** Verbindet ein Terminal mit der Sitzung und liefert die bisherige Ausgabe zum Nachzeichnen. */
-    fun attach(newSink: TerminalSink): ByteArray = synchronized(replayLock) {
+    fun attach(newSink: TerminalSink): Replay = synchronized(replayLock) {
         sink = newSink
-        replay.toByteArray()
+        val all = replay.toByteArray()
+        val split = all.size - unseen
+        unseen = 0
+        Replay(all.copyOfRange(0, split), all.copyOfRange(split, all.size))
     }
 
     fun detach(old: TerminalSink) = synchronized(replayLock) {
@@ -191,7 +203,7 @@ class SessionManager(
     }
 
     fun resize(newCols: Int, newRows: Int) {
-        if (newCols <= 0 || newRows <= 0) return
+        if (newCols <= 0 || newRows <= 0 || (newCols == cols && newRows == rows)) return
         cols = newCols
         rows = newRows
         connection?.resize(newCols, newRows)

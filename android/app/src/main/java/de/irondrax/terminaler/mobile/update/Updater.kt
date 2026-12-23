@@ -85,6 +85,8 @@ class Updater(private val context: Context) {
 
     fun check(manual: Boolean = false) {
         if (job?.isActive == true) return
+        // Ein gefundenes oder schon geladenes Update nicht durch die automatische Suche verwerfen.
+        if (!manual && (_state.value is UpdateState.Available || _state.value is UpdateState.Downloaded)) return
         job = scope.launch {
             _state.value = UpdateState.Checking
             _state.value = try {
@@ -186,6 +188,6 @@ class Updater(private val context: Context) {
     }
 
     companion object {
-        const val RELEASES_URL = "https://api.github.com/repos/irondrax/Terminaler/releases?per_page=30"
+        const val RELEASES_URL = "https://api.github.com/repos/irondrax/Terminaler/releases?per_page=100"
     }
 }

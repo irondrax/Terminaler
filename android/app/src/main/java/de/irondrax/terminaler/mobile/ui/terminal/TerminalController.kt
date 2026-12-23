@@ -8,14 +8,17 @@ import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import androidx.compose.ui.graphics.toArgb
+import de.irondrax.terminaler.mobile.session.FlowGate
 import de.irondrax.terminaler.mobile.session.SessionManager
 import de.irondrax.terminaler.mobile.session.TerminalSink
 import de.irondrax.terminaler.mobile.ui.theme.Themes
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
@@ -31,6 +34,8 @@ data class PromptState(
     val typed: Boolean = false,
     /** Der Server fragt nach einem Passwort (z. B. sudo). */
     val password: Boolean = false,
+    /** Die Abfrage gilt einem anderen Rechner oder Dienst (z. B. "Password for 'https://…':"). */
+    val foreign: Boolean = false,
     /** Pfeiltasten im "Application Cursor"-Modus senden (z. B. in vim). */
     val app: Boolean = false,
 )
@@ -41,6 +46,8 @@ interface TerminalListener {
     fun onPromptState(state: PromptState)
     fun onFontSizeChanged(size: Int)
     fun onCommand(cmd: String)
+    /** Android hat den Darstellungsprozess beendet: Es wird ein neues Terminal gebraucht. */
+    fun onGone()
 }
 
 /**
@@ -58,6 +65,7 @@ class TerminalController(
     private val main = Handler(Looper.getMainLooper())
     private val pending = ByteArrayOutputStream()
     private val flushScheduled = AtomicBoolean(false)
+    private val gate = FlowGate(MAX_IN_FLIGHT)
     private var ready = false
     private var destroyed = false
     private val json = Json { ignoreUnknownKeys = true }
@@ -88,6 +96,17 @@ class TerminalController(
         webViewClient = object : WebViewClient() {
             // Keine fremden Seiten im Terminal öffnen.
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?) = true
+
+            // Bei Speichermangel beendet Android den Darstellungsprozess, gern im Hintergrund.
+            // Ohne diese Behandlung würde die ganze App samt SSH-Verbindung beendet.
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                if (!destroyed) {
+                    (webView.parent as? ViewGroup)?.removeView(webView)
+                    destroy()
+                    listener.onGone()
+                }
+                return true
+            }
         }
         addJavascriptInterface(Bridge(), "Android")
         loadUrl("file:///android_asset/terminal/index.html?fontSize=$fontSize&appTheme=$appTheme&termTheme=$terminalTheme")
@@ -96,12 +115,16 @@ class TerminalController(
     // ---------- Ausgabe vom Server ----------
 
     override fun write(data: ByteArray, length: Int) {
+        gate.added(length)
         synchronized(pending) { pending.write(data, 0, length) }
         if (flushScheduled.compareAndSet(false, true)) main.postDelayed(::flush, 12)
     }
 
+    override fun awaitCapacity() = gate.await()
+
     override fun reset() {
         synchronized(pending) { pending.reset() }
+        gate.reset()
         if (Looper.myLooper() == Looper.getMainLooper()) js("T.reset()") else main.post { js("T.reset()") }
     }
 
@@ -113,10 +136,14 @@ class TerminalController(
             pending.reset()
             b
         }
+        writeChunks("write", bytes)
+    }
+
+    private fun writeChunks(function: String, bytes: ByteArray) {
         var i = 0
         while (i < bytes.size) {
             val end = minOf(bytes.size, i + CHUNK)
-            js("T.write('${Base64.encodeToString(bytes, i, end - i, Base64.NO_WRAP)}')")
+            js("T.$function('${Base64.encodeToString(bytes, i, end - i, Base64.NO_WRAP)}')")
             i = end
         }
     }
@@ -133,6 +160,9 @@ class TerminalController(
     /** Vor dem Senden von Enter: Befehl für den Verlauf aus der Terminalzeile lesen. */
     fun captureEnter() = js("T.captureEnter()")
 
+    /** Vor dem Senden eines Befehls: in den Verlauf, aber nur wenn er sichtbar ist (keine verdeckten Eingaben). */
+    fun captureText(text: String) = js("T.captureText(${json.encodeToString(text)})")
+
     fun scrollToBottom() = js("T.scrollToBottom()")
 
     /** Liefert den Text des Terminals (für "Text kopieren"). */
@@ -144,8 +174,10 @@ class TerminalController(
     }
 
     fun destroy() {
+        if (destroyed) return
         destroyed = true
         sessions.detach(this)
+        gate.reset()
         main.removeCallbacksAndMessages(null)
         webView.removeJavascriptInterface("Android")
         webView.destroy()
@@ -167,10 +199,11 @@ class TerminalController(
             synchronized(pending) {
                 val rest = pending.toByteArray()
                 pending.reset()
-                pending.write(replay)
+                pending.write(replay.unseen)
                 pending.write(rest)
             }
             ready = true
+            writeChunks("replay", replay.shown)
             flush()
         }
 
@@ -178,6 +211,9 @@ class TerminalController(
         fun send(data: String) {
             sessions.write(data)
         }
+
+        @JavascriptInterface
+        fun ack(bytes: Int) = gate.consumed(bytes)
 
         @JavascriptInterface
         fun sendBinary(b64: String) {
@@ -207,5 +243,6 @@ class TerminalController(
 
     companion object {
         private const val CHUNK = 48 * 1024
+        private const val MAX_IN_FLIGHT = 512 * 1024
     }
 }
