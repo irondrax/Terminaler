@@ -220,6 +220,9 @@ function registerIpc() {
 
   // --- Grafischer Desktop ---
   ipcMain.handle('desktop:open', (_e, size) => openDesktop(size || {}));
+  ipcMain.on('desktop:rescale', (_e, { width, height, ratio } = {}) => {
+    if (session && desktopStream) desktopModule().rescaleDesktop(session, width, height, ratio).catch(() => {});
+  });
   ipcMain.on('desktop:attach', () => {
     const stream = desktopStream;
     if (!stream) return;
@@ -398,14 +401,14 @@ async function connect(args) {
 }
 
 /** Öffnet den Desktop des Servers. Die Daten fließen erst nach 'desktop:attach', damit nichts verloren geht. */
-async function openDesktop({ width, height }) {
+async function openDesktop({ width, height, ratio }) {
   closeDesktop();
   const mine = desktopSeq;
   const s = session;
   if (!s) return { status: 'failed', detail: 'Du bist nicht mit dem Server verbunden.' };
   let result;
   try {
-    result = await desktopModule().openDesktop(s, width, height);
+    result = await desktopModule().openDesktop(s, width, height, ratio);
   } catch (err) {
     result = { status: 'failed', detail: String(err.message || err) };
   }

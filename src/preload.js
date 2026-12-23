@@ -42,7 +42,8 @@ contextBridge.exposeInMainWorld('api', {
   },
 
   desktop: {
-    open: (width, height) => ipcRenderer.invoke('desktop:open', { width, height }),
+    open: (size) => ipcRenderer.invoke('desktop:open', size),
+    rescale: (size) => ipcRenderer.send('desktop:rescale', size),
     attach: () => ipcRenderer.send('desktop:attach'),
     write: (data) => ipcRenderer.send('desktop:write', data),
     close: () => ipcRenderer.send('desktop:close'),

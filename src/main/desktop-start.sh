@@ -1,7 +1,7 @@
 # Startet auf dem Linux-Server einen eigenen, unsichtbaren Desktop für den angemeldeten Benutzer
 # (oder findet den schon laufenden). Wird von Terminaler über SSH an "sh -s" geschickt.
 #
-#   sh -s start BREITExHÖHE | stop
+#   sh -s start BREITExHÖHE VERGRÖSSERUNG_IN_PROZENT | stop
 #
 # Letzte Zeile der Ausgabe:  TERMINALER <status> [Socket-Pfad oder Hinweis]
 #   ready | started | missing-vnc | missing-desktop | failed | stopped
@@ -11,6 +11,7 @@
 
 action=${1:-start}
 size=${2:-1280x800}
+scale=${3:-100}
 [ -r /etc/profile ] && . /etc/profile >/dev/null 2>&1
 
 umask 077
@@ -39,7 +40,42 @@ if [ "$action" = stop ]; then
   say stopped ""
 fi
 
-if running; then say ready "$sock"; fi
+# Vergrößerung: Das Bild kommt in echten Bildschirmpixeln an (scharf). Damit Schrift und Leisten bei einer
+# Windows-Anzeige von z. B. 150 % nicht winzig sind, vergrößert Cinnamon selbst. Die Werte landen in einer
+# eigenen Einstellungs-Datenbank; alles andere kommt aus den normalen Einstellungen des Benutzers.
+# So bleibt die Darstellung am echten Monitor des Servers unverändert.
+profile="$dir/dconf-profile"
+printf 'user-db:terminaler\nuser-db:user\n' > "$profile"
+cat > "$dir/scale.sh" <<'SCALE'
+command -v gsettings >/dev/null 2>&1 || exit 0
+export LC_ALL=C
+ui=org.cinnamon.desktop.interface
+normal() { env -u DCONF_PROFILE gsettings get "$1" "$2" 2>/dev/null | sed 's/^uint32 //'; }
+text=$(normal $ui text-scaling-factor)
+[ -n "$text" ] || exit 0
+cursor=$(normal $ui cursor-size)
+panels=$(normal org.cinnamon panels-height)
+export DCONF_PROFILE="$1"
+# Ab 200 % verdoppelt Cinnamon alles (auch Symbole), den Rest übernimmt die Schriftgröße
+whole=1; [ "$2" -ge 200 ] && whole=2
+rest=$(awk "BEGIN { print $2 / 100 / $whole }")
+gsettings set $ui scaling-factor "$whole"
+gsettings set $ui text-scaling-factor "$(awk "BEGIN { printf \"%.3f\", ${text:-1} * $rest }")"
+gsettings set $ui cursor-size "$(awk "BEGIN { printf \"%d\", ${cursor:-24} * $rest + 0.5 }")"
+heights=$(printf '%s' "$panels" | tr -d "[]' " | awk -v f="$rest" -F, '{
+  for (i = 1; i <= NF; i++) { n = split($i, p, ":"); if (n == 2) out = out (out ? ", " : "") sprintf("'"'"'%s:%d'"'"'", p[1], p[2] * f + 0.5) }
+  if (out) print "[" out "]" }')
+[ -n "$heights" ] && gsettings set org.cinnamon panels-height "$heights"
+exit 0
+SCALE
+
+if running; then
+  if [ -s "$dir/bus" ]; then
+    DBUS_SESSION_BUS_ADDRESS=$(cat "$dir/bus") sh "$dir/scale.sh" "$profile" "$scale" >>"$log" 2>&1 9>&-
+  fi
+  say ready "$sock"
+fi
+[ "$action" = scale ] && say stopped "" # nur anpassen, nichts neu starten
 
 command -v Xtigervnc >/dev/null 2>&1 || say missing-vnc ""
 
@@ -56,7 +92,7 @@ else
   say missing-desktop ""
 fi
 
-rm -f "$sock" "$dir/display" "$auth"
+rm -f "$sock" "$dir/display" "$dir/bus" "$auth"
 cookie=$(mcookie)
 xauth -q -f "$auth" add "$(uname -n)/unix:0" . "$cookie" >/dev/null 2>&1
 
@@ -81,14 +117,17 @@ xauth -q -f "$auth" add "$(uname -n)/unix:$num" . "$cookie" >/dev/null 2>&1
 unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER
 export DISPLAY=":$num" XAUTHORITY="$auth" XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 \
   XDG_CURRENT_DESKTOP="$name" XDG_SESSION_DESKTOP="$short" DESKTOP_SESSION="$short" \
-  LIBGL_ALWAYS_SOFTWARE=1
+  LIBGL_ALWAYS_SOFTWARE=1 DCONF_PROFILE="$profile"
 cd "$HOME" || exit 1
 
 # Eigener Nachrichten-Bus: So stört dieser Desktop eine Anmeldung direkt am Server nicht.
 # Sitzung und Bildschirm gehören zusammen: Endet eines (z. B. durch Abmelden), wird auch das andere beendet,
 # samt allen Hilfsprogrammen der Sitzung (kill 0 = die eigene, durch setsid angelegte Prozessgruppe).
 setsid sh -c '
-  dbus-run-session -- "$1" &
+  dbus-run-session -- sh -c "
+    printf %s \"\$DBUS_SESSION_BUS_ADDRESS\" > \"\$1/bus\"
+    sh \"\$1/scale.sh\" \"\$1/dconf-profile\" \"\$2\"
+    exec \"\$3\"" sh "$3" "$4" "$1" &
   session=$!
   while kill -0 "$2" 2>/dev/null && kill -0 "$session" 2>/dev/null; do sleep 2; done
   kill "$2" 2>/dev/null
@@ -96,6 +135,6 @@ setsid sh -c '
   kill -TERM 0
   sleep 2
   kill -KILL 0
-' sh "$session" "$vncpid" 9>&- </dev/null >>"$log" 2>&1 &
+' sh "$session" "$vncpid" "$dir" "$scale" 9>&- </dev/null >>"$log" 2>&1 &
 
 say started "$sock"

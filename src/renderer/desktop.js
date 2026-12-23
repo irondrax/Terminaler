@@ -7,6 +7,49 @@ window.createDesktopView = function createDesktopView({ api, target, onState }) 
   let channel = null;
   let run = 0; // jeder Öffnen/Schließen-Vorgang bekommt eine Nummer; veraltete Antworten werden verworfen
   let lastClipboard = null;
+  let ratio = 1; // Anzeige-Vergrößerung von Windows (1.25 = 125 %)
+
+  /**
+   * Größe des Desktops in echten Bildschirmpixeln. Die Fläche wird dabei genau auf das Pixelraster gelegt:
+   * Bei 125 % liegt ein Rand von 11 px sonst auf 13,75 echten Pixeln, und das Bild würde verwischt.
+   */
+  function fit() {
+    ratio = window.devicePixelRatio || 1;
+    const r = target.parentElement.getBoundingClientRect();
+    // Echte Rahmenbreite; clientLeft wäre gerundet (bei 150 % ist ein 1-px-Rahmen nur 0,67 px breit)
+    const b = parseFloat(getComputedStyle(target.parentElement).borderLeftWidth) || 0;
+    const snap = (from, length) => {
+      const start = Math.ceil((from + b) * ratio - 0.01);
+      const end = Math.floor((from + length - b) * ratio + 0.01);
+      return { offset: start / ratio - from - b, pixels: Math.max(0, end - start) };
+    };
+    const x = snap(r.left, r.width);
+    const y = snap(r.top, r.height);
+    target.style.left = `${x.offset}px`;
+    target.style.top = `${y.offset}px`;
+    target.style.width = `${x.pixels / ratio}px`;
+    target.style.height = `${y.pixels / ratio}px`;
+    return { width: x.pixels, height: y.pixels, ratio };
+  }
+
+  // Fenstergröße geändert oder Fenster auf einen Monitor mit anderer Vergrößerung gezogen
+  function refit() {
+    if (!rfb) return;
+    const before = ratio;
+    const size = fit();
+    rfb._updateScale();
+    rfb._requestRemoteResize();
+    if (size.ratio !== before) api.desktop.rescale(size);
+  }
+  new ResizeObserver(refit).observe(target.parentElement);
+  window.addEventListener('resize', refit);
+  // Zieht man das Fenster auf einen Monitor mit anderer Vergrößerung, bleibt die Fenstergröße gleich – kein 'resize'.
+  (function watchRatio() {
+    window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => {
+      refit();
+      watchRatio();
+    }, { once: true });
+  })();
 
   api.desktop.onData((data) => {
     if (channel && channel.onmessage) channel.onmessage({ data });
@@ -52,11 +95,11 @@ window.createDesktopView = function createDesktopView({ api, target, onState }) 
     close();
     const mine = ++run;
     onState({ status: 'starting' });
-    const rect = target.getBoundingClientRect();
+    const size = fit();
     // Anzeige-Bibliothek erst laden, wenn sie gebraucht wird
     const [{ default: RFB }, result] = await Promise.all([
       import('../../node_modules/@novnc/novnc/core/rfb.js'),
-      api.desktop.open(rect.width, rect.height),
+      api.desktop.open(size),
     ]).catch((err) => [{}, { status: 'failed', detail: String(err.message || err) }]);
     if (mine !== run) return;
     if (result.status !== 'ready' && result.status !== 'started') {
@@ -67,6 +110,11 @@ window.createDesktopView = function createDesktopView({ api, target, onState }) 
     channel = makeChannel();
     const view = new RFB(target, channel, { shared: true });
     rfb = view;
+    // noVNC rechnet nur in Windows-Einheiten und ließe das Bild bei 125/150 % aufziehen. Deshalb hier: volle
+    // Pixelzahl anfordern und 1:1 anzeigen. Das nutzt Interna von noVNC, die Version ist darum fest eingestellt.
+    view._screenSize = () => { const s = fit(); return { w: s.width, h: s.height }; };
+    view._updateScale = () => { view._display.scale = 1 / ratio; };
+    view._updateScale();
     view.resizeSession = true; // Desktop passt sich der Fenstergröße an
     view.scaleViewport = false;
     view.background = 'transparent';

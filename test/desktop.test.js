@@ -4,12 +4,19 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { parseResult, normalizeSize, openDesktop } = require('../src/main/desktop');
+const { parseResult, normalizeSize, normalizeScale, openDesktop } = require('../src/main/desktop');
 
 test('Fenstergröße wird auf sinnvolle ganze Zahlen begrenzt', () => {
   assert.strictEqual(normalizeSize(1158.4, 694.6), '1158x695');
   assert.strictEqual(normalizeSize(10, 99999), '640x4320');
   assert.strictEqual(normalizeSize('1; rm x', undefined), '1280x800');
+});
+
+test('Anzeige-Vergrößerung wird als Prozentwert übergeben', () => {
+  assert.strictEqual(normalizeScale(1.25), 125);
+  assert.strictEqual(normalizeScale(1.5), 150);
+  assert.strictEqual(normalizeScale(0.8), 100);
+  assert.strictEqual(normalizeScale('x; reboot'), 100);
 });
 
 test('Ergebnis des Startskripts wird sicher gelesen', () => {
@@ -27,8 +34,8 @@ test('Desktop wird nur bei Erfolg verbunden', async () => {
     run: async (cmd, script) => { calls.push(cmd); assert.match(script, /Xtigervnc/); return out; },
     openSocket: async (p) => ({ pfad: p }),
   });
-  assert.deepStrictEqual((await openDesktop(fake('TERMINALER ready /s\n'), 800, 600)).stream, { pfad: '/s' });
-  assert.strictEqual(calls[0], 'sh -s start 800x600');
+  assert.deepStrictEqual((await openDesktop(fake('TERMINALER ready /s\n'), 800, 600, 1.5)).stream, { pfad: '/s' });
+  assert.strictEqual(calls[0], 'sh -s start 800x600 150');
   assert.strictEqual((await openDesktop(fake('TERMINALER missing-vnc \n'), 800, 600)).stream, undefined);
 });
 
