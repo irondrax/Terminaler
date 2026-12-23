@@ -116,11 +116,24 @@ class SshSession {
       throw Object.assign(new Error('Abgebrochen'), { code: 'ABORTED', friendly: friendlyError({ code: 'ABORTED' }, ctx) });
     }
 
-    return new Promise((resolve, reject) => {
+    return new Promise((resolveOnce, rejectOnce) => {
       const client = new Client();
       this.client = client;
-      let ready = false;
+      let ready = false; // angemeldet
+      let open = false; // Shell geöffnet, Verbindung steht
+      let settled = false;
       let hostKeyRejected = false;
+      const resolve = () => {
+        if (settled) return;
+        settled = true;
+        open = true;
+        resolveOnce();
+      };
+      const reject = (err) => {
+        if (settled) return;
+        settled = true;
+        rejectOnce(err);
+      };
 
       client.on('keyboard-interactive', (_name, _instr, _lang, prompts, finish) => {
         // Linux Mint fragt das Passwort oft über "keyboard-interactive" ab.
@@ -149,7 +162,7 @@ class SshSession {
       });
 
       client.on('error', (err) => {
-        if (!ready) {
+        if (!open) {
           if (hostKeyRejected) err.code = 'HOSTKEY_REJECTED';
           reject(Object.assign(err, { friendly: friendlyError(err, ctx) }));
         } else {
@@ -158,7 +171,7 @@ class SshSession {
       });
 
       client.on('close', () => {
-        if (ready) {
+        if (open) {
           this._finish({ expected: this.closedByUser });
         } else {
           const err = new Error(this.closedByUser ? 'Abgebrochen' : 'Verbindung geschlossen');

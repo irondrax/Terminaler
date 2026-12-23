@@ -108,3 +108,47 @@ test('Verzögertes Speichern bündelt Änderungen und blockiert nicht', async ()
   s.flushSync();
   assert.strictEqual(new Store(file, cipher).getHistory(id)[0].cmd, 'letzter Befehl');
 });
+
+test('Beschädigte Datendatei wird gesichert statt überschrieben', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'terminaler-'));
+  const file = path.join(dir, 'data.json');
+  fs.writeFileSync(file, '{ "servers": [ kaputt');
+  const s = new Store(file, cipher);
+  assert.deepStrictEqual(s.listServers(), []);
+  const backups = fs.readdirSync(dir).filter((f) => f.startsWith('data.json.defekt-'));
+  assert.strictEqual(backups.length, 1, 'Sicherungskopie angelegt');
+  assert.strictEqual(fs.readFileSync(path.join(dir, backups[0]), 'utf8'), '{ "servers": [ kaputt');
+});
+
+/** Hintergrund-Schreiben künstlich verlangsamen, damit die Reihenfolge eindeutig ist. */
+async function withSlowWrites(fn) {
+  const original = fs.promises.writeFile;
+  fs.promises.writeFile = async (...args) => {
+    await new Promise((r) => setTimeout(r, 80));
+    return original(...args);
+  };
+  try { await fn(); } finally { fs.promises.writeFile = original; }
+}
+
+test('Beenden während eines Hintergrund-Speicherns: nichts geht verloren', () => withSlowWrites(async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'terminaler-')), 'data.json');
+  const s = new Store(file, cipher, { saveDelay: 1 });
+  const id = s.saveServer({ host: 'h', username: 'u' }).id;
+  await new Promise((r) => setTimeout(r, 30)); // Hintergrund-Vorgang läuft jetzt
+  s.flushSync(); // App wird beendet, keine weiteren Änderungen
+  assert.ok(fs.existsSync(file), 'muss sofort auf der Festplatte sein');
+  assert.ok(new Store(file, cipher).getServer(id));
+  await new Promise((r) => setTimeout(r, 150));
+}));
+
+test('Älterer Hintergrund-Vorgang überschreibt neuere Daten nicht', () => withSlowWrites(async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'terminaler-')), 'data.json');
+  const s = new Store(file, cipher, { saveDelay: 1 });
+  const id = s.saveServer({ host: 'h', username: 'u' }).id;
+  s.addHistory(id, 'alt');
+  await new Promise((r) => setTimeout(r, 30));
+  s.addHistory(id, 'neu');
+  s.flushSync();
+  await new Promise((r) => setTimeout(r, 200));
+  assert.strictEqual(new Store(file, cipher).getHistory(id)[0].cmd, 'neu');
+}));
