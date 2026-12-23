@@ -94,6 +94,7 @@ window.createDesktopView = function createDesktopView({ api, target, onState }) 
   async function open() {
     close();
     const mine = ++run;
+    lastClipboard = null; // der Desktop kann neu gestartet sein und kennt den kopierten Text dann nicht mehr
     onState({ status: 'starting' });
     const size = fit();
     // Anzeige-Bibliothek erst laden, wenn sie gebraucht wird

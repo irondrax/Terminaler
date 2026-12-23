@@ -59,6 +59,16 @@ function friendlyError(err, ctx = {}) {
   if (code === 'ABORTED') {
     return { title: 'Abgebrochen', detail: '' };
   }
+  if (/keepalive timeout/i.test(msg)) {
+    return {
+      title: 'Verbindung verloren',
+      detail: 'Der Server antwortet nicht mehr. Prüfe, ob dein WLAN verbunden und der Server eingeschaltet ist.\n' +
+        'Ein geöffneter Desktop läuft auf dem Server weiter.',
+    };
+  }
+  if (/timed out while waiting for handshake/i.test(msg)) {
+    return { title: 'Server antwortet nicht', detail: 'Der Server ist erreichbar, hat die Anmeldung aber nicht rechtzeitig beantwortet.' };
+  }
   if (code === 'ECONNRESET') {
     return { title: 'Verbindung unterbrochen', detail: 'Die Verbindung zum Server wurde unerwartet getrennt.' };
   }
@@ -188,8 +198,9 @@ class SshSession {
         tryKeyboard: true,
         // Großzügig, weil der Benutzer beim ersten Verbinden den Fingerabdruck bestätigen muss.
         readyTimeout: 180000,
-        keepaliveInterval: 15000,
-        keepaliveCountMax: 4,
+        // Abgerissene Verbindung (WLAN weg, Server aus) nach gut 30 s bemerken
+        keepaliveInterval: 8000,
+        keepaliveCountMax: 3,
         hostVerifier: (key, verify) => {
           const keyType = readKeyType(key);
           Promise.resolve(this.verifyHostKey({ fingerprint: fingerprint(key), keyType }))

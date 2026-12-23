@@ -141,3 +141,9 @@ test('Verbindungsabbruch zwischen Anmeldung und Shell ergibt eine Fehlermeldung'
   assert.ok(result instanceof Error && result.friendly, 'verständliche Fehlermeldung');
   server.close();
 });
+
+test('Verbindungsverlust und Zeitüberschreitung werden verständlich gemeldet', () => {
+  const { friendlyError } = require('../src/main/ssh');
+  assert.strictEqual(friendlyError(new Error('Keepalive timeout')).title, 'Verbindung verloren');
+  assert.strictEqual(friendlyError(new Error('Timed out while waiting for handshake')).title, 'Server antwortet nicht');
+});

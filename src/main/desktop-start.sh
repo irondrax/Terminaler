@@ -56,6 +56,19 @@ text=$(normal $ui text-scaling-factor)
 cursor=$(normal $ui cursor-size)
 panels=$(normal org.cinnamon panels-height)
 export DCONF_PROFILE="$1"
+state=$(dirname "$1")
+
+# Einmalig: keine Bildschirmsperre. Der Desktop ist nur nach der SSH-Anmeldung erreichbar; sonst stünde man
+# nach 15 Minuten Pause jedes Mal vor einer Passwortabfrage. Wer möchte, schaltet sie dort wieder ein.
+if [ ! -e "$state/defaults-1" ]; then
+  gsettings set org.cinnamon.desktop.session idle-delay 0
+  gsettings set org.cinnamon.desktop.screensaver lock-enabled false
+  : > "$state/defaults-1"
+fi
+
+# Nur bei Änderungen eingreifen, damit eigene Anpassungen im Desktop erhalten bleiben
+wanted="$2 $text $cursor $panels"
+[ "$wanted" = "$(cat "$state/scale" 2>/dev/null)" ] && exit 0
 # Ab 200 % verdoppelt Cinnamon alles (auch Symbole), den Rest übernimmt die Schriftgröße
 whole=1; [ "$2" -ge 200 ] && whole=2
 rest=$(awk "BEGIN { print $2 / 100 / $whole }")
@@ -66,6 +79,7 @@ heights=$(printf '%s' "$panels" | tr -d "[]' " | awk -v f="$rest" -F, '{
   for (i = 1; i <= NF; i++) { n = split($i, p, ":"); if (n == 2) out = out (out ? ", " : "") sprintf("'"'"'%s:%d'"'"'", p[1], p[2] * f + 0.5) }
   if (out) print "[" out "]" }')
 [ -n "$heights" ] && gsettings set org.cinnamon panels-height "$heights"
+printf '%s\n' "$wanted" > "$state/scale"
 exit 0
 SCALE
 
@@ -93,13 +107,14 @@ else
 fi
 
 rm -f "$sock" "$dir/display" "$dir/bus" "$auth"
+: > "$log"
 cookie=$(mcookie)
 xauth -q -f "$auth" add "$(uname -n)/unix:0" . "$cookie" >/dev/null 2>&1
 
 # Eigener Prozess-Verbund (setsid), damit der Desktop das Trennen der SSH-Verbindung überlebt
 setsid Xtigervnc -displayfd 3 -rfbport -1 -rfbunixpath "$sock" -rfbunixmode 0600 -SecurityTypes None \
   -auth "$auth" -nolisten tcp -geometry "$size" -depth 24 -desktop Terminaler -AlwaysShared \
-  3>"$dir/display" 9>&- </dev/null >"$log" 2>&1 &
+  3>"$dir/display" 9>&- </dev/null >>"$log" 2>&1 &
 vncpid=$!
 
 i=0
@@ -129,7 +144,11 @@ setsid sh -c '
     sh \"\$1/scale.sh\" \"\$1/dconf-profile\" \"\$2\"
     exec \"\$3\"" sh "$3" "$4" "$1" &
   session=$!
-  while kill -0 "$2" 2>/dev/null && kill -0 "$session" 2>/dev/null; do sleep 2; done
+  while kill -0 "$2" 2>/dev/null && kill -0 "$session" 2>/dev/null; do
+    sleep 2
+    # Programme schreiben ihre Meldungen hierher: bei 5 MB leeren, damit die Datei nicht endlos wächst
+    [ -n "$(find "$3/desktop.log" -size +5120k 2>/dev/null)" ] && : > "$3/desktop.log"
+  done
   kill "$2" 2>/dev/null
   trap "" TERM
   kill -TERM 0
