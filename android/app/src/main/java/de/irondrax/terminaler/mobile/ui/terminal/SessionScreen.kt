@@ -54,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -139,6 +140,9 @@ fun SessionScreen(
     var copyText by remember { mutableStateOf<String?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
     var copyRequested by remember { mutableStateOf(false) }
+    var terminalNumber by remember { mutableIntStateOf(0) }
+    /** Text, der nach dem Wechsel von der Direkteingabe zur Befehlszeile im Feld stehen soll. */
+    var nextInput by remember { mutableStateOf("") }
 
     val mode = when {
         directOverride ?: prompt.alt -> InputMode.DIRECT
@@ -150,9 +154,10 @@ fun SessionScreen(
     val currentPrompt by rememberUpdatedState(prompt)
     val currentState by rememberUpdatedState(state)
     val biometricAvailable = remember { BiometricUnlock.isAvailable(context) }
-    val canInsertPassword = connected && mode == InputMode.PASSWORD && biometricAvailable && server?.hasSavedPassword == true
+    val canInsertPassword = connected && mode == InputMode.PASSWORD && biometricAvailable &&
+        server?.hasSavedPassword == true && !prompt.foreign
 
-    val controller = remember {
+    val controller = remember(terminalNumber) {
         TerminalController(
             context = context,
             sessions = sessions,
@@ -176,6 +181,10 @@ fun SessionScreen(
                 override fun onFontSizeChanged(size: Int) = currentActions.setFontSize(size)
 
                 override fun onCommand(cmd: String) = currentActions.recordCommand(cmd)
+
+                override fun onGone() {
+                    terminalNumber++
+                }
             },
         )
     }
@@ -196,9 +205,13 @@ fun SessionScreen(
     LaunchedEffect(prompt.alt) { directOverride = null }
     LaunchedEffect(mode) {
         ctrlArmed = false
-        input = if (mode == InputMode.DIRECT) TextFieldValue(DIRECT_SENTINEL, TextRange(1)) else TextFieldValue("")
+        input = if (mode == InputMode.DIRECT) TextFieldValue(DIRECT_SENTINEL, TextRange(1)) else TextFieldValue(nextInput, TextRange(nextInput.length))
+        nextInput = ""
     }
     LaunchedEffect(connected) {
+        // Neue Verbindung: nichts von der vorherigen Shell übernehmen.
+        shellHasText = false
+        directOverride = null
         if (connected) {
             focus.requestFocus()
         }
@@ -238,7 +251,10 @@ fun SessionScreen(
     fun submit() {
         if (!connected) return
         when (mode) {
-            InputMode.DIRECT -> send(KeyCodes.ENTER)
+            InputMode.DIRECT -> {
+                controller.captureEnter() // auch direkt getippte Shell-Befehle gehören in den Verlauf
+                send(KeyCodes.ENTER)
+            }
             InputMode.PASSWORD -> {
                 send(input.text + KeyCodes.ENTER)
                 input = TextFieldValue("")
@@ -251,8 +267,8 @@ fun SessionScreen(
                     controller.captureEnter()
                     send(KeyCodes.ENTER)
                 } else {
+                    controller.captureText(text)
                     send(text + KeyCodes.ENTER)
-                    if (prompt.atPrompt || text.trim().length > 1) actions.recordCommand(text)
                 }
                 input = TextFieldValue("")
                 shellHasText = false
@@ -352,7 +368,7 @@ fun SessionScreen(
             onSuccess = {
                 // Nur senden, wenn der Server jetzt noch nach einem Passwort fragt –
                 // sonst stünde es womöglich als Befehl sichtbar in der Shell.
-                if (currentState !is SessionState.Connected || !currentPrompt.password) {
+                if (currentState !is SessionState.Connected || !currentPrompt.password || currentPrompt.foreign) {
                     actions.message("Keine Passwortabfrage mehr – nichts eingefügt.")
                     return@authenticate
                 }
@@ -372,10 +388,10 @@ fun SessionScreen(
     fun paste() {
         val text = clipboard.getText()?.text ?: return
         if (mode == InputMode.DIRECT) {
-            send(text.replace("\n", "\r"))
+            send(text.replace("\r\n", "\r").replace("\n", "\r"))
         } else {
             val sel = input.selection
-            val single = text.replace(Regex("[\\r\\n]+"), " ")
+            val single = text.trimEnd('\r', '\n').replace(Regex("[\\r\\n]+"), " ")
             input = TextFieldValue(input.text.replaceRange(sel.min, sel.max, single), TextRange(sel.min + single.length))
         }
     }
@@ -481,7 +497,7 @@ fun SessionScreen(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            AndroidView(factory = { controller.webView }, modifier = Modifier.fillMaxSize())
+            key(controller) { AndroidView(factory = { controller.webView }, modifier = Modifier.fillMaxSize()) }
             if (server != null) {
                 SessionOverlay(state, server, actions, onCopied = { actions.message("Befehl kopiert") })
             }
@@ -530,9 +546,16 @@ fun SessionScreen(
             onDismiss = { showHistory = false },
             onInsert = { cmd ->
                 showHistory = false
-                input = TextFieldValue(cmd, TextRange(cmd.length))
-                directOverride = null
-                focus.requestFocus()
+                when {
+                    prompt.alt -> actions.message("Im Terminal läuft gerade ein Programm. Bitte erst beenden.")
+                    prompt.password -> actions.message("Das Terminal wartet gerade auf ein Passwort.")
+                    else -> {
+                        if (mode == InputMode.DIRECT) nextInput = cmd
+                        directOverride = null
+                        input = TextFieldValue(cmd, TextRange(cmd.length))
+                        focus.requestFocus()
+                    }
+                }
             },
             onRun = { cmd ->
                 showHistory = false

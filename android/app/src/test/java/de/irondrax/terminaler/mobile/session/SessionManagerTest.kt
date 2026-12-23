@@ -99,8 +99,17 @@ class SessionManagerTest {
         // Ein neues Terminal (z. B. nach dem Zurückkehren in die App) bekommt die bisherige Ausgabe.
         sessions.detach(sink)
         val sink2 = Sink()
-        val replay = String(sessions.attach(sink2))
-        assertTrue(replay.contains("Du hast \"uptime\" eingegeben"))
+        val replay = sessions.attach(sink2)
+        assertTrue(String(replay.shown).contains("Du hast \"uptime\" eingegeben"))
+        assertEquals("alles war schon zu sehen", 0, replay.unseen.size)
+
+        // Was ohne Terminal ankommt, gilt als ungesehen (Abfragen darin sind noch unbeantwortet).
+        sessions.detach(sink2)
+        sessions.write("neu\r")
+        Thread.sleep(500)
+        val later = sessions.attach(Sink())
+        assertTrue(String(later.shown).contains("uptime"))
+        assertTrue(String(later.unseen).contains("Du hast \"neu\" eingegeben"))
 
         sessions.write("exit\r")
         waitUntil("beendet") { sessions.state.value is SessionState.Ended }

@@ -46,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,9 +83,10 @@ fun ServerEditScreen(
     var host by rememberSaveable { mutableStateOf(server?.host.orEmpty()) }
     var port by rememberSaveable { mutableStateOf((server?.port ?: 22).toString()) }
     var username by rememberSaveable { mutableStateOf(server?.username.orEmpty()) }
-    var password by rememberSaveable { mutableStateOf("") }
-    var passwordTouched by rememberSaveable { mutableStateOf(false) }
-    var remember by rememberSaveable { mutableStateOf(true) }
+    // Bewusst nicht "saveable": Das Passwort soll nicht unverschlüsselt im gesicherten App-Zustand landen.
+    var password by remember { mutableStateOf("") }
+    var passwordTouched by remember { mutableStateOf(false) }
+    var keepPassword by rememberSaveable { mutableStateOf(true) }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -99,10 +101,10 @@ fun ServerEditScreen(
         password = when {
             server == null -> password
             passwordTouched -> password
-            !remember -> ""
+            !keepPassword -> ""
             else -> null
         },
-        rememberPassword = remember,
+        rememberPassword = keepPassword,
     )
 
     GlowBackground {
@@ -177,7 +179,7 @@ fun ServerEditScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { remember = !remember }
+                        .clickable { keepPassword = !keepPassword }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -185,7 +187,7 @@ fun ServerEditScreen(
                         Text("Passwort merken", fontWeight = FontWeight.Medium)
                         Text("Verschlüsselt auf diesem Handy gespeichert", fontSize = 13.sp, color = t.textMuted)
                     }
-                    Switch(checked = remember, onCheckedChange = { remember = it })
+                    Switch(checked = keepPassword, onCheckedChange = { keepPassword = it })
                 }
 
                 error?.let {
