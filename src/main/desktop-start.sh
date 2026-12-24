@@ -35,8 +35,27 @@ running() {
   [ -n "$vncpid" ] && [ -S "$sock" ] && tr '\0' ' ' < "/proc/$vncpid/cmdline" 2>/dev/null | grep -qF -- "$sock"
 }
 
+# Beendet eine frühere Sitzung samt allen Hilfsprogrammen und wartet, bis sie weg ist. Ohne das Warten startet
+# Cinnamon nicht, wenn man den Desktop direkt nach dem Abmelden wieder öffnet.
+end_session() {
+  old=$(cat "$dir/session.pid" 2>/dev/null)
+  rm -f "$dir/session.pid"
+  [ -n "$old" ] && [ -r "/proc/$old/cmdline" ] || return 0
+  # Gehört die Nummer wirklich noch zu unserer Sitzung?
+  tr '\0' ' ' < "/proc/$old/cmdline" 2>/dev/null | grep -qF -- "$dir" || return 0
+  kill -s TERM -- "-$old" 2>/dev/null
+  n=0
+  while kill -s 0 -- "-$old" 2>/dev/null; do
+    n=$((n + 1))
+    [ "$n" -eq 15 ] && kill -s KILL -- "-$old" 2>/dev/null
+    [ "$n" -ge 40 ] && break
+    sleep 0.1
+  done
+}
+
 if [ "$action" = stop ]; then
   if running; then kill "$vncpid" 2>/dev/null; fi
+  end_session
   say stopped ""
 fi
 
@@ -77,6 +96,9 @@ fi
 # Kein Hintergrundbild. Bei jedem Öffnen, weil manche Programme das Bild von sich aus wieder einstellen.
 gsettings set org.cinnamon.desktop.background.slideshow slideshow-enabled false
 gsettings set org.cinnamon.desktop.background picture-options none
+# Manche Cinnamon-Versionen zeichnen das Bild trotzdem kurz: dann eben ein schwarzes (1 Pixel) statt des Fotos
+printf '\211PNG\r\n\032\n\000\000\000\rIHDR\000\000\000\001\000\000\000\001\010\000\000\000\000:~\233U\000\000\000\nIDATx\234c`\000\000\000\002\000\001H\257\244q\000\000\000\000IEND\256B`\202' > "$state/schwarz.png"
+gsettings set org.cinnamon.desktop.background picture-uri "file://$state/schwarz.png"
 gsettings set org.cinnamon.desktop.background color-shading-type solid
 gsettings set org.cinnamon.desktop.background primary-color '#000000'
 
@@ -106,21 +128,41 @@ SCALE
 
 # Kein Hintergrundbild, egal welches Programm es malt oder wieder einstellt: Cinnamon blendet die ganze Ebene aus,
 # ebenso fremde Fenster, die als Hintergrund dienen (animierte Hintergründe). Die Symbole von Nemo bleiben.
-# Mehrmals, weil Cinnamon die Ebene am Ende seines Starts selbst wieder einblendet.
+# Die Ebene bleibt danach aus, auch wenn Cinnamon sie selbst wieder einblenden will. Mehrmals, falls es neu lädt.
 cat > "$dir/background.sh" <<'BACKGROUND'
 command -v gdbus >/dev/null 2>&1 || exit 0
-code='global.background_actor.hide();
-let found = global.get_window_actors().filter((a) => a.meta_window
+code='let layer = global.background_actor;
+let foreign = (a) => a.meta_window
   && a.meta_window.get_window_type() === imports.gi.Meta.WindowType.DESKTOP
-  && !/nemo/i.test(a.meta_window.get_wm_class() || ""));
+  && !/nemo/i.test(a.meta_window.get_wm_class() || "");
+if (!global._terminalerBackground) {
+  global._terminalerBackground = true;
+  layer.connect("notify::visible", () => { if (layer.visible) layer.hide(); });
+  global.window_manager.connect("map", (wm, a) => {
+    imports.mainloop.idle_add(() => { if (foreign(a)) a.hide(); return false; });
+  });
+}
+layer.hide();
+let found = global.get_window_actors().filter(foreign);
 found.forEach((a) => a.hide());
 found.map((a) => a.meta_window.get_wm_class()).join()'
+hide() {
+  gdbus call --session --timeout 5 --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.Eval "$code" 2>/dev/null \
+    | grep -q '^(true'
+}
+# Beim Start so früh wie möglich, damit das Bild gar nicht erst zu sehen ist
 i=0
+until hide; do
+  i=$((i + 1)); [ "$i" -ge "${2:-1}" ] && break
+  sleep 0.1
+done
+: > "$(dirname "$0")/background-off"
+i=1
 while [ "$i" -lt "${1:-1}" ]; do
-  [ "$i" -gt 0 ] && sleep 2
-  gdbus call --session --timeout 5 --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.Eval "$code"
+  sleep 2
+  hide
   i=$((i + 1))
-done >/dev/null 2>&1
+done
 exit 0
 BACKGROUND
 
@@ -152,7 +194,8 @@ else
   say missing-desktop ""
 fi
 
-rm -f "$sock" "$dir/display" "$dir/bus" "$auth"
+end_session
+rm -f "$sock" "$dir/display" "$dir/bus" "$dir/background-off" "$auth"
 : > "$log"
 cookie=$(mcookie)
 xauth -q -f "$auth" add "$(uname -n)/unix:0" . "$cookie" >/dev/null 2>&1
@@ -191,10 +234,11 @@ cd "$HOME" || exit 1
 # Sitzung und Bildschirm gehören zusammen: Endet eines (z. B. durch Abmelden), wird auch das andere beendet,
 # samt allen Hilfsprogrammen der Sitzung (kill 0 = die eigene, durch setsid angelegte Prozessgruppe).
 setsid sh -c '
+  echo $$ > "$3/session.pid"
   dbus-run-session -- sh -c "
     printf %s \"\$DBUS_SESSION_BUS_ADDRESS\" > \"\$1/bus\"
     sh \"\$1/scale.sh\" \"\$1/dconf-profile\" \"\$2\"
-    sh \"\$1/background.sh\" 20 &
+    sh \"\$1/background.sh\" 20 150 &
     exec \"\$3\"" sh "$3" "$4" "$1" &
   session=$!
   while kill -0 "$2" 2>/dev/null && kill -0 "$session" 2>/dev/null; do
@@ -209,4 +253,11 @@ setsid sh -c '
   kill -KILL 0
 ' sh "$session" "$vncpid" "$dir" "$scale" 9>&- </dev/null >>"$log" 2>&1 &
 
+# Erst melden, wenn der Hintergrund aus ist (höchstens 8 s): Bis dahin zeigt Terminaler seine Ladeanzeige.
+if [ "$name" = X-Cinnamon ]; then
+  i=0
+  while [ ! -e "$dir/background-off" ] && [ "$i" -lt 80 ] && kill -0 "$vncpid" 2>/dev/null; do
+    i=$((i + 1)); sleep 0.1
+  done
+fi
 say started "$sock"
