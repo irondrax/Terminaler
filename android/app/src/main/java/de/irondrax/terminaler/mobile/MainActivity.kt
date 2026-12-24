@@ -208,4 +208,6 @@ private fun sessionActions(vm: AppViewModel) = object : SessionActions {
     override fun setKeyBar(visible: Boolean) = vm.updateSettings { it.copy(keyBar = visible) }
     override fun message(text: String) = vm.message(text)
     override fun savedPassword(server: Server): String? = vm.store.getServerSecret(server.id)
+    override fun setDesktopUnits(units: Int) = vm.updateSettings { it.copy(desktopUnits = units) }
+    override fun desktopHelpSeen() = vm.updateSettings { it.copy(desktopHelpSeen = true) }
 }

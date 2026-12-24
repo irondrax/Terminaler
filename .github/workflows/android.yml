@@ -10,12 +10,14 @@ on:
       - "android/**"
       - "src/renderer/history-capture.js"
       - "src/renderer/themes.js"
+      - "src/main/desktop-start.sh"
       - ".github/workflows/android.yml"
   pull_request:
     paths:
       - "android/**"
       - "src/renderer/history-capture.js"
       - "src/renderer/themes.js"
+      - "src/main/desktop-start.sh"
       - ".github/workflows/android.yml"
 
 jobs:

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Keyboard
@@ -92,6 +93,9 @@ import de.irondrax.terminaler.mobile.ssh.FriendlyError
 import de.irondrax.terminaler.mobile.ui.components.CopyableCommand
 import de.irondrax.terminaler.mobile.ui.components.GradientButton
 import de.irondrax.terminaler.mobile.ui.components.StatusDot
+import de.irondrax.terminaler.mobile.ui.desktop.DesktopActions
+import de.irondrax.terminaler.mobile.ui.desktop.DesktopScreen
+import de.irondrax.terminaler.mobile.ui.desktop.INSTALL_DESKTOP
 import de.irondrax.terminaler.mobile.ui.theme.AppColors
 import de.irondrax.terminaler.mobile.ui.theme.MonoStyle
 
@@ -108,6 +112,8 @@ interface SessionActions {
     fun message(text: String)
     /** Gespeichertes (entschlüsseltes) Passwort des Servers oder null. */
     fun savedPassword(server: Server): String?
+    fun setDesktopUnits(units: Int)
+    fun desktopHelpSeen()
 }
 
 private const val DIRECT_SENTINEL = " "
@@ -140,6 +146,7 @@ fun SessionScreen(
     var copyText by remember { mutableStateOf<String?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
     var copyRequested by remember { mutableStateOf(false) }
+    var showDesktop by remember { mutableStateOf(false) }
     var terminalNumber by remember { mutableIntStateOf(0) }
     /** Text, der nach dem Wechsel von der Direkteingabe zur Befehlszeile im Feld stehen soll. */
     var nextInput by remember { mutableStateOf("") }
@@ -212,6 +219,7 @@ fun SessionScreen(
         // Neue Verbindung: nichts von der vorherigen Shell übernehmen.
         shellHasText = false
         directOverride = null
+        showDesktop = false
         if (connected) {
             focus.requestFocus()
         }
@@ -408,7 +416,8 @@ fun SessionScreen(
         Modifier
             .fillMaxSize()
             .background(t.bg)
-            .imePadding(),
+            // Im Desktop gehört die Tastatur ihm: Das Terminal darunter behält seine Größe.
+            .then(if (showDesktop) Modifier else Modifier.imePadding()),
     ) {
         // ---------- Kopfzeile ----------
         Row(
@@ -445,6 +454,15 @@ fun SessionScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            IconButton(
+                enabled = connected,
+                onClick = {
+                    keyboard?.hide()
+                    showDesktop = true
+                },
+            ) {
+                Icon(Icons.Outlined.DesktopWindows, contentDescription = "Desktop des Servers anzeigen")
             }
             IconButton(onClick = { showHistory = true }) {
                 Icon(Icons.Outlined.History, contentDescription = "Verlauf", tint = t.accentHover)
@@ -538,6 +556,26 @@ fun SessionScreen(
                 enabled = connected,
             )
         }
+    }
+
+    if (showDesktop && connected && server != null) {
+        DesktopScreen(
+            sessions, server, settings,
+            object : DesktopActions {
+                override fun close() {
+                    showDesktop = false
+                }
+
+                override fun install() {
+                    showDesktop = false
+                    runCommand(INSTALL_DESKTOP)
+                }
+
+                override fun setUnits(units: Int) = actions.setDesktopUnits(units)
+                override fun helpSeen() = actions.desktopHelpSeen()
+                override fun message(text: String) = actions.message(text)
+            },
+        )
     }
 
     if (showHistory) {

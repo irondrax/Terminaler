@@ -45,11 +45,17 @@ data class Settings(
     val keyBar: Boolean = true,
     /** Die Erlaubnis für die Verbindungs-Benachrichtigung wurde schon einmal angefragt. */
     val notificationsAsked: Boolean = false,
+    /** Grafischer Desktop: So viel passt auf die kurze Seite des Handys (weniger = größere Darstellung). */
+    val desktopUnits: Int = 540,
+    val desktopHelpSeen: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_FONT_SIZE = 13
         const val MIN_FONT_SIZE = 8
         const val MAX_FONT_SIZE = 26
+        const val MIN_DESKTOP_UNITS = 420
+        const val MAX_DESKTOP_UNITS = 900
+        const val DESKTOP_UNITS_STEP = 60
     }
 }
 

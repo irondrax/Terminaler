@@ -101,7 +101,12 @@ val copySharedAssets by tasks.registering(Copy::class) {
     }
     into(layout.buildDirectory.dir("generated/shared-assets/terminal"))
 }
-tasks.named("preBuild") { dependsOn(copySharedAssets) }
+// Startskript für den grafischen Desktop: läuft auf dem Server, dasselbe wie in der Desktop-Version.
+val copyDesktopScript by tasks.registering(Copy::class) {
+    from(rootProject.file("../src/main/desktop-start.sh"))
+    into(layout.buildDirectory.dir("generated/shared-assets/desktop"))
+}
+tasks.named("preBuild") { dependsOn(copySharedAssets, copyDesktopScript) }
 
 dependencies {
     implementation(libs.androidx.core.ktx)
