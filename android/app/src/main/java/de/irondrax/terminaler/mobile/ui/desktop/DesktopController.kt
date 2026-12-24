@@ -203,6 +203,9 @@ class DesktopController(
     /** Sondertaste mit ihrem X11-Namen, z. B. "Left" oder "Delete". */
     fun key(name: String, ctrl: Boolean = false, alt: Boolean = false) = js("D.key(${json.encodeToString(name)},$ctrl,$alt)")
 
+    /** Wischen mit einem Finger zieht (true) oder scrollt (false). */
+    fun setDrag(on: Boolean) = js("D.drag($on)")
+
     fun paste(text: String) = js("D.paste(${json.encodeToString(text)})")
 
     /** Darstellung größer oder kleiner (siehe `units` in desktop.js). */

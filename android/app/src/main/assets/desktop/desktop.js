@@ -144,8 +144,11 @@ const WHEEL_UP = 8;
 const WHEEL_DOWN = 16;
 const WHEEL_LEFT = 32;
 const WHEEL_RIGHT = 64;
-const MOVE = 10; // so weit darf ein Finger beim Tippen wackeln
-const HOLD_MS = 450;
+const MOVE = 10; // ab diesem Weg wird gezogen
+const WOBBLE = 18; // so weit darf ein Finger beim Tippen und Halten wackeln, bevor es als Wischen gilt
+const HOLD_MS = 350;
+const REST_MS = 130; // so lange muss der Finger davor ruhen,
+const REST_WAY = 2.5; // höchstens so viel Bewegung zählt als Ruhe
 const WHEEL_STEP = 28; // Wischweg je Mausrad-Raste
 const MAX_ZOOM = 5;
 
@@ -173,6 +176,7 @@ function showTap(p, cls) {
   ring.className = cls;
 }
 
+let swipeDrags = false; // Schalter „Ziehen“: Wischen zieht sofort, statt zu scrollen
 let one = null;
 let two = null;
 let holdTimer = null;
@@ -211,13 +215,20 @@ listen('touchstart', (e) => {
   }
   if (e.touches.length !== 1) { cancelOne(); return; }
   const s = at(e.touches[0]);
-  one = { ...s, x0: s.x, y0: s.y, p: toDesktop(s), mode: 'press', ax: 0, ay: 0, vx: 0, vy: 0, t: performance.now() };
-  holdTimer = setTimeout(() => {
+  one = { ...s, x0: s.x, y0: s.y, p: toDesktop(s), mode: 'press', ax: 0, ay: 0, vx: 0, vy: 0, t: performance.now(), x1: s.x, y1: s.y, mx: s.x, my: s.y, trail: [] };
+  const check = () => {
     if (!one || one.mode !== 'press') return;
+    // Wer langsam wischt, hält nicht: Der Finger muss zuletzt geruht haben (Zittern ist gemittelt).
+    const now = performance.now();
+    const then = one.trail.find((q) => now - q.t < REST_MS) || one;
+    if (Math.hypot(one.mx - then.mx, one.my - then.my) > REST_WAY) { holdTimer = setTimeout(check, 40); return; }
     one.mode = 'hold';
+    one.x0 = one.x1; // ab hier zählt der Weg bis zum Ziehen
+    one.y0 = one.y1;
     bridge.haptic();
-    showTap(s, 'hold');
-  }, HOLD_MS);
+    showTap({ x: one.x1, y: one.y1 }, 'hold');
+  };
+  holdTimer = setTimeout(check, HOLD_MS);
 });
 
 listen('touchmove', (e) => {
@@ -234,12 +245,20 @@ listen('touchmove', (e) => {
   const s = at(e.touches[0]);
   const dx = s.x - one.x;
   const dy = s.y - one.y;
-  const far = Math.hypot(s.x - one.x0, s.y - one.y0) > MOVE;
-  if (one.mode === 'press' && far) {
+  one.x1 = s.x;
+  one.y1 = s.y;
+  if (one.mode === 'press') {
+    one.mx += (s.x - one.mx) * 0.2;
+    one.my += (s.y - one.my) * 0.2;
+    one.trail.push({ t: performance.now(), mx: one.mx, my: one.my });
+  }
+  const way = Math.hypot(s.x - one.x0, s.y - one.y0);
+  if (one.mode === 'press' && !swipeDrags && way > WOBBLE) {
     clearTimeout(holdTimer);
     one.mode = 'scroll';
     mouse(one.p, 0);
-  } else if (one.mode === 'hold' && far) {
+  } else if ((one.mode === 'hold' || (one.mode === 'press' && swipeDrags)) && way > MOVE) {
+    clearTimeout(holdTimer);
     one.mode = 'drag';
     ring.className = '';
     mouse(one.p, 0);
@@ -354,6 +373,8 @@ window.D = {
   type(text, ctrl, alt) {
     for (const c of text) press(CONTROL[c] || keysyms.lookup(c.codePointAt(0)), ctrl, alt);
   },
+  /** Wischen mit einem Finger: true = Ziehen (Fenster, Dateien, Text), false = Scrollen. */
+  drag(on) { swipeDrags = on; },
   key(name, ctrl, alt) { press(KeyTable[`XK_${name}`], ctrl, alt); },
   /** Text vom Handy in den Desktop einfügen (Zwischenablage setzen, dann Strg+V). */
   paste(text) {

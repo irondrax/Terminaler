@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.ZoomIn
@@ -64,6 +65,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +83,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
@@ -175,6 +178,7 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
     var alt by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
+    var drag by rememberSaveable { mutableStateOf(false) }
     var input by remember { mutableStateOf(TextFieldValue(SENTINEL, TextRange(1))) }
 
     val controller = remember(number) {
@@ -201,6 +205,7 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
     }
     LaunchedEffect(settings.desktopUnits) { controller.setUnits(settings.desktopUnits) }
     val connected = view == DesktopView.Connected
+    LaunchedEffect(controller, connected, drag) { if (connected) controller.setDrag(drag) }
     LaunchedEffect(connected) { if (connected && !settings.desktopHelpSeen) help = true }
 
     /** Strg/Alt gelten für genau eine Taste. */
@@ -239,13 +244,17 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
             )
             DesktopOverlay(view, controller::open, actions)
             if (connected && !menu) {
-                FloatingButton(settings.desktopButtonX, settings.desktopButtonY, actions::moveButton) { menu = true }
+                FloatingButton(settings.desktopButtonX, settings.desktopButtonY, drag, actions::moveButton) { menu = true }
             }
             if (menu) {
                 DesktopMenu(
                     onDismiss = { menu = false },
                     items = listOf(
                         MenuItem("Terminal", Icons.Outlined.Terminal) { actions.close() },
+                        MenuItem("Ziehen", Icons.Outlined.OpenWith, active = drag) {
+                            drag = !drag
+                            actions.message(if (drag) "Wischen verschiebt jetzt Fenster und Dateien" else "Wischen scrollt wieder")
+                        },
                         MenuItem("Tastatur", Icons.Outlined.Keyboard) {
                             if (imeVisible) {
                                 keyboard?.hide()
@@ -348,9 +357,9 @@ private fun Context.findActivity(): Activity? = generateSequence(this) { (it as?
 
 private val BUTTON_SIZE = 40.dp
 
-/** Kleiner, halb durchsichtiger Knopf über dem Desktop; lässt sich an eine freie Stelle ziehen. */
+/** Kleiner, halb durchsichtiger Knopf über dem Desktop; lässt sich an eine freie Stelle ziehen. Farbig, solange „Ziehen“ an ist. */
 @Composable
-private fun FloatingButton(x: Float, y: Float, onMove: (Float, Float) -> Unit, onClick: () -> Unit) {
+private fun FloatingButton(x: Float, y: Float, dragging: Boolean, onMove: (Float, Float) -> Unit, onClick: () -> Unit) {
     val t = AppColors.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -364,11 +373,11 @@ private fun FloatingButton(x: Float, y: Float, onMove: (Float, Float) -> Unit, o
                 .size(BUTTON_SIZE)
                 // Am Bildschirmrand hätte sonst die Zurück-Geste von Android Vorrang, und er ließe sich nicht ziehen.
                 .systemGestureExclusion()
-                .alpha(0.55f)
+                .alpha(if (dragging) 0.8f else 0.55f)
                 .clip(CircleShape)
-                .background(t.bgElev)
+                .background(if (dragging) t.accent else t.bgElev)
                 .border(1.dp, t.textMuted, CircleShape)
-                .pointerInput(roomX, roomY) {
+                .pointerInput(roomX, roomY, x, y) {
                     val save = { onMove(px / roomX, py / roomY) }
                     detectDragGestures(onDragEnd = save, onDragCancel = save) { change, drag ->
                         change.consume()
@@ -380,12 +389,12 @@ private fun FloatingButton(x: Float, y: Float, onMove: (Float, Float) -> Unit, o
                 .semantics { contentDescription = "Menü des Desktops" },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.MoreHoriz, null, tint = t.text, modifier = Modifier.size(24.dp))
+            Icon(if (dragging) Icons.Outlined.OpenWith else Icons.Outlined.MoreHoriz, null, tint = if (dragging) Color.White else t.text, modifier = Modifier.size(24.dp))
         }
     }
 }
 
-private class MenuItem(val label: String, val icon: ImageVector, val enabled: Boolean = true, val onClick: () -> Unit)
+private class MenuItem(val label: String, val icon: ImageVector, val enabled: Boolean = true, val active: Boolean = false, val onClick: () -> Unit)
 
 /** Menü des schwebenden Knopfes. Kein Popup-Fenster: Das würde die ausgeblendeten Leisten zurückholen. */
 @Composable
@@ -409,6 +418,8 @@ private fun DesktopMenu(items: List<MenuItem>, onDismiss: () -> Unit) {
                         .size(width = 78.dp, height = 66.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .alpha(if (item.enabled) 1f else 0.4f)
+                        .background(if (item.active) t.accent else Color.Transparent)
+                        .semantics { selected = item.active }
                         .clickable(enabled = item.enabled) {
                             onDismiss()
                             item.onClick()
@@ -416,8 +427,8 @@ private fun DesktopMenu(items: List<MenuItem>, onDismiss: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(item.icon, null, tint = t.accentHover, modifier = Modifier.size(24.dp))
-                    Text(item.label, fontSize = 12.sp, color = t.text, maxLines = 1)
+                    Icon(item.icon, null, tint = if (item.active) Color.White else t.accentHover, modifier = Modifier.size(24.dp))
+                    Text(item.label, fontSize = 12.sp, color = if (item.active) Color.White else t.text, maxLines = 1)
                 }
             }
         }
@@ -482,9 +493,10 @@ private fun DesktopHelp(onDismiss: () -> Unit) {
                 listOf(
                     "Tippen" to "Klicken, zweimal für Doppelklick",
                     "Halten" to "Rechtsklick",
-                    "Halten und ziehen" to "Fenster verschieben, Text markieren",
+                    "Halten und ziehen" to "Fenster und Dateien verschieben, Text markieren. Ziehe los, sobald der Ring um deinen Finger erscheint.",
                     "Mit einem Finger wischen" to "Scrollen",
                     "Mit zwei Fingern ziehen" to "Vergrößern und Ausschnitt verschieben",
+                    "Runder Knopf → Ziehen" to "Wischen verschiebt sofort, ohne Halten. Noch einmal tippen: Wischen scrollt wieder.",
                     "Runder Knopf" to "Tastatur, Einfügen, Größe und zurück zum Terminal. Halte ihn und ziehe ihn dorthin, wo er nicht stört.",
                 ).forEach { (gesture, effect) ->
                     Column {
