@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleStartEffect
 import de.irondrax.terminaler.mobile.data.Server
 import de.irondrax.terminaler.mobile.data.Settings
 import de.irondrax.terminaler.mobile.session.SessionManager
@@ -153,6 +154,10 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
         )
     }
     DisposableEffect(controller) { onDispose { controller.destroy() } }
+    LifecycleStartEffect(controller) {
+        controller.resume()
+        onStopOrDispose { controller.pause() }
+    }
     LaunchedEffect(settings.desktopUnits) { controller.setUnits(settings.desktopUnits) }
     val connected = view == DesktopView.Connected
     LaunchedEffect(connected) { if (connected && !settings.desktopHelpSeen) help = true }

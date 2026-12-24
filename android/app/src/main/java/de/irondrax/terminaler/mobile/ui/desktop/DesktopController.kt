@@ -72,6 +72,7 @@ class DesktopController(
     private val gate = FlowGate(MAX_IN_FLIGHT)
     private var job: Job? = null
     private var ready = false
+    private var paused = false
     private var destroyed = false
     @Volatile private var socket: SshSocket? = null
 
@@ -128,7 +129,21 @@ class DesktopController(
         js("D.open($units)")
     }
 
+    /** App nicht zu sehen: nichts mehr empfangen und zeichnen. Der Desktop läuft auf dem Server weiter. */
+    fun pause() {
+        paused = true
+        closeSocket()
+        js("D.stop()")
+    }
+
+    fun resume() {
+        if (!paused) return
+        paused = false
+        if (ready) open()
+    }
+
     private fun connect(width: Int, height: Int, ratio: Double) {
+        if (paused) return
         closeSocket()
         job = scope.launch {
             val result = sessions.openDesktop(script, width, height, ratio)
@@ -216,7 +231,7 @@ class DesktopController(
         @JavascriptInterface
         fun ready() = post {
             ready = true
-            open()
+            if (!paused) open()
         }
 
         @JavascriptInterface

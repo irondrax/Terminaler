@@ -66,6 +66,18 @@ if [ ! -e "$state/defaults-1" ]; then
   : > "$state/defaults-1"
 fi
 
+# Einmalig: abschalten, was nur schön aussieht, aber Server, Leitung und Akku kostet. Wer möchte, schaltet es in
+# den Einstellungen des Desktops wieder ein. Cinnamons eigene Fenstereffekte sind in der 2D-Sitzung schon aus;
+# schaltet man sie UND den blinkenden Cursor zusätzlich ab, hängt Cinnamon 6.0 in einer Schleife (35 % eines Kerns).
+if [ ! -e "$state/defaults-2" ]; then
+  gsettings set org.cinnamon.desktop.background.slideshow slideshow-enabled false
+  gsettings set org.cinnamon.desktop.background picture-options none
+  gsettings set org.cinnamon.desktop.background color-shading-type solid
+  gsettings set org.cinnamon.desktop.background primary-color '#1c2230'
+  gsettings set $ui enable-animations false
+  : > "$state/defaults-2"
+fi
+
 # Nur bei Änderungen eingreifen, damit eigene Anpassungen im Desktop erhalten bleiben
 wanted="$2 $text $cursor $panels"
 [ "$wanted" = "$(cat "$state/scale" 2>/dev/null)" ] && exit 0

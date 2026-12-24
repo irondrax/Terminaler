@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import de.irondrax.terminaler.mobile.data.SecretCipher
 import de.irondrax.terminaler.mobile.data.Server
 import de.irondrax.terminaler.mobile.data.Settings
@@ -122,6 +123,18 @@ class DesktopScreenTest {
         compose.onNodeWithText("Desktop wurde geschlossen").assertExists()
         compose.onNodeWithText("Zum Terminal").performClick()
         assertEquals(1, closed)
+    }
+
+    @Test fun `im Hintergrund wird nichts uebertragen, danach geht es weiter`() {
+        show()
+        bridge("ready")
+        bridge("state", "connected")
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertEquals("D.stop()", lastJs())
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        assertEquals("D.open(540)", lastJs())
+        compose.onNodeWithText("Desktop wird geöffnet …").assertExists()
     }
 
     @Test fun `die Seite kommt aus der App, sonst nichts`() {
