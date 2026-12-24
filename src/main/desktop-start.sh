@@ -142,7 +142,17 @@ if (!global._terminalerBackground) {
     imports.mainloop.idle_add(() => { if (foreign(a)) a.hide(); return false; });
   });
 }
+// Schwarze Fläche direkt über der Bildebene: Nur ausblenden reicht nicht überall, beim Bewegen von Fenstern
+// konnten sonst alte Bildreste wieder auftauchen.
+if (!global._terminalerCover) {
+  const Clutter = imports.gi.Clutter;
+  let cover = new Clutter.Actor({ background_color: Clutter.Color.from_string("#000000ff")[1], reactive: false });
+  cover.add_constraint(new Clutter.BindConstraint({ source: global.stage, coordinate: Clutter.BindCoordinate.SIZE }));
+  layer.get_parent().insert_child_above(cover, layer);
+  global._terminalerCover = cover;
+}
 layer.hide();
+global.stage.queue_redraw();
 let found = global.get_window_actors().filter(foreign);
 found.forEach((a) => a.hide());
 found.map((a) => a.meta_window.get_wm_class()).join()'
@@ -162,6 +172,19 @@ while [ "$i" -lt "${1:-1}" ]; do
   sleep 2
   hide
   i=$((i + 1))
+  # Kurze Diagnose, falls auf einer Cinnamon-Version doch noch ein Bild erscheint
+  if [ "$i" = 4 ]; then
+    {
+      cinnamon --version
+      gsettings list-recursively org.cinnamon.desktop.background
+      gdbus call --session --timeout 5 --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.Eval '
+        let tree = (a, d) => (d > 2) ? "" : a.get_children().map((c) => " ".repeat(d) + c + " sichtbar=" + c.visible
+          + (c.meta_window ? " Fenster=" + c.meta_window.get_wm_class() + "/" + c.meta_window.get_window_type() : "")
+          + ";" + tree(c, d + 1)).join("");
+        "Schutz=" + !!global._terminalerCover + ";" + tree(global.background_actor.get_parent(), 0)'
+      ps -u "$(id -u)" -o comm= | sort -u | tr '\n' ' '
+    } > "$(dirname "$0")/hintergrund.txt" 2>&1
+  fi
 done
 exit 0
 BACKGROUND
