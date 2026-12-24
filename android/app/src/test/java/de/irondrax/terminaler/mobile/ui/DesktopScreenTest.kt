@@ -4,6 +4,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +25,7 @@ import de.irondrax.terminaler.mobile.session.SessionManager
 import de.irondrax.terminaler.mobile.ui.desktop.DesktopActions
 import de.irondrax.terminaler.mobile.ui.desktop.DesktopController
 import de.irondrax.terminaler.mobile.ui.desktop.DesktopScreen
+import de.irondrax.terminaler.mobile.ui.desktop.ScreenCorners
 import de.irondrax.terminaler.mobile.ui.theme.TerminalerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -47,6 +51,7 @@ class DesktopScreenTest {
     private var closed = 0
     private var helpSeen = 0
     private var moved: Pair<Float, Float>? = null
+    private var settings by mutableStateOf(Settings())
 
     private fun show() {
         val cipher = object : SecretCipher {
@@ -56,11 +61,14 @@ class DesktopScreenTest {
         val sessions = SessionManager(Store(File(tmp.root, "d.json"), cipher))
         compose.setContent {
             TerminalerTheme("nachtblau") {
-                DesktopScreen(sessions, Server("1", "Mint", "192.168.178.20", 22, "gg"), Settings(), object : DesktopActions {
+                DesktopScreen(sessions, Server("1", "Mint", "192.168.178.20", 22, "gg"), settings, object : DesktopActions {
                     override fun close() { closed++ }
                     override fun install() = Unit
                     override fun setUnits(units: Int) = Unit
-                    override fun moveButton(x: Float, y: Float) { moved = x to y }
+                    override fun moveButton(x: Float, y: Float) {
+                        moved = x to y
+                        settings = settings.copy(desktopButtonX = x, desktopButtonY = y) // wie in der App: gespeichert und wieder herein
+                    }
                     override fun helpSeen() { helpSeen++ }
                     override fun message(text: String) = Unit
                 })
@@ -139,14 +147,28 @@ class DesktopScreenTest {
         button.performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(-600f, 200f), 300) }
         compose.waitForIdle()
         assertTrue("verschoben: $moved", moved!!.first in 0.5f..0.9f && moved!!.second in 0.5f..0.8f)
+        // Auch ein zweites und drittes Mal
+        val first = moved!!
+        button.performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(-600f, -200f), 300) }
+        compose.waitForIdle()
+        assertTrue("zweites Mal: $first -> $moved", moved!!.first < first.first - 0.1f && moved!!.second < first.second - 0.1f)
+        val second = moved!!
+        val left = button.fetchSemanticsNode().positionInRoot.x
+        button.performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(500f, 0f), 300) }
+        compose.waitForIdle()
+        assertTrue("drittes Mal: $second -> $moved", moved!!.first > second.first + 0.1f)
+        assertTrue("der Knopf selbst muss sich bewegen", button.fetchSemanticsNode().positionInRoot.x > left + 300)
         button.performClick()
         compose.waitForIdle()
         captureScreenRoboImage("build/screenshots/desktop-menue.png")
         for (label in listOf("Tastatur", "Einfügen", "Größer", "Kleiner", "Hilfe")) compose.onNodeWithText(label).assertExists()
-        // Die Anzeige bekommt den ganzen Bildschirm (die WebView-Attrappe selbst misst sich unter Robolectric nicht aus).
+        // Die Anzeige füllt den Bildschirm bis auf den schmalen Rand für die abgerundeten Ecken
+        // (die WebView-Attrappe selbst misst sich unter Robolectric nicht aus).
         val root = compose.activity.findViewById<ViewGroup>(android.R.id.content)
         val space = webView().parent as View
-        assertEquals(root.width to root.height, space.width to space.height)
+        val edge = ScreenCorners.inset(ScreenCorners.radius(root), root.width, root.height)
+        assertEquals((root.width - 2 * edge.horizontal).toDouble(), space.width.toDouble(), 3.0)
+        assertEquals((root.height - 2 * edge.vertical).toDouble(), space.height.toDouble(), 3.0)
         compose.onNodeWithText("Terminal").performClick()
         assertEquals(1, closed)
     }
