@@ -104,24 +104,34 @@ fi
 exit 0
 SCALE
 
-# Das Hintergrundbild zeichnet ein eigenes Hilfsprogramm. Neue Desktops starten es gar nicht erst (siehe unten);
-# in einem schon laufenden wird es angehalten, nachdem es das Bild entfernt hat. Beenden hilft nicht, Cinnamon
-# startet es neu. Nur das Programm dieses Desktops, nicht das vom echten Monitor.
-freeze_background() {
-  for pid in $(pgrep -u "$(id -u)" -x csd-background); do
-    tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -qx "DISPLAY=:$(cat "$dir/display")" || continue
-    kill -CONT "$pid"
-    DBUS_SESSION_BUS_ADDRESS=$(cat "$dir/bus") DCONF_PROFILE="$profile" \
-      gsettings set org.cinnamon.desktop.background picture-options none
-    sleep 0.4
-    kill -STOP "$pid"
-  done
-}
+# Kein Hintergrundbild, egal welches Programm es malt oder wieder einstellt: Cinnamon blendet die ganze Ebene aus,
+# ebenso fremde Fenster, die als Hintergrund dienen (animierte Hintergründe). Die Symbole von Nemo bleiben.
+# Mehrmals, weil Cinnamon die Ebene am Ende seines Starts selbst wieder einblendet.
+cat > "$dir/background.sh" <<'BACKGROUND'
+command -v gdbus >/dev/null 2>&1 || exit 0
+code='global.background_actor.hide();
+let found = global.get_window_actors().filter((a) => a.meta_window
+  && a.meta_window.get_window_type() === imports.gi.Meta.WindowType.DESKTOP
+  && !/nemo/i.test(a.meta_window.get_wm_class() || ""));
+found.forEach((a) => a.hide());
+found.map((a) => a.meta_window.get_wm_class()).join()'
+i=0
+while [ "$i" -lt "${1:-1}" ]; do
+  [ "$i" -gt 0 ] && sleep 2
+  gdbus call --session --timeout 5 --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.Eval "$code"
+  i=$((i + 1))
+done >/dev/null 2>&1
+exit 0
+BACKGROUND
 
 if running; then
   if [ -s "$dir/bus" ]; then
     DBUS_SESSION_BUS_ADDRESS=$(cat "$dir/bus") sh "$dir/scale.sh" "$profile" "$scale" live >>"$log" 2>&1 9>&-
-    freeze_background >>"$log" 2>&1
+    export DBUS_SESSION_BUS_ADDRESS
+    DBUS_SESSION_BUS_ADDRESS=$(cat "$dir/bus")
+    sh "$dir/background.sh" 9>&-
+    setsid sh "$dir/background.sh" 8 9>&- </dev/null >/dev/null 2>&1 & # falls Cinnamon gerade neu lädt
+    pkill -CONT -u "$(id -u)" -x csd-background # von Version 1.2.1 angehalten
   fi
   say ready "$sock"
 fi
@@ -169,7 +179,8 @@ unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER
 export DISPLAY=":$num" XAUTHORITY="$auth" XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 \
   XDG_CURRENT_DESKTOP="$name" XDG_SESSION_DESKTOP="$short" DESKTOP_SESSION="$short" \
   LIBGL_ALWAYS_SOFTWARE=1 DCONF_PROFILE="$profile"
-# Gleichnamige Autostart-Datei in einem vorrangigen Ordner: schaltet das Zeichnen des Hintergrundbilds ab
+# Das Hilfsprogramm, das Hintergrundbilder zeichnet, gar nicht erst starten (spart Arbeitsspeicher):
+# gleichnamige Autostart-Datei in einem vorrangigen Ordner
 mkdir -p "$dir/xdg/autostart"
 printf '[Desktop Entry]\nType=Application\nName=Hintergrundbild\nExec=true\nHidden=true\n' \
   > "$dir/xdg/autostart/cinnamon-settings-daemon-background.desktop"
@@ -183,6 +194,7 @@ setsid sh -c '
   dbus-run-session -- sh -c "
     printf %s \"\$DBUS_SESSION_BUS_ADDRESS\" > \"\$1/bus\"
     sh \"\$1/scale.sh\" \"\$1/dconf-profile\" \"\$2\"
+    sh \"\$1/background.sh\" 20 &
     exec \"\$3\"" sh "$3" "$4" "$1" &
   session=$!
   while kill -0 "$2" 2>/dev/null && kill -0 "$session" 2>/dev/null; do

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -77,6 +79,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -143,6 +146,7 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
     val clipboard = LocalClipboardManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
+    val density = LocalDensity.current
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     FullscreenLandscape()
     // Erst öffnen, wenn das Handy gedreht ist: Der Desktop startet dann gleich in der richtigen Größe.
@@ -158,6 +162,12 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
         return
     }
     val imeVisible = WindowInsets.isImeVisible
+
+    val screen = LocalView.current
+    val edge = remember(landscape) {
+        val inset = ScreenCorners.inset(ScreenCorners.radius(screen), screen.rootView.width, screen.rootView.height)
+        with(density) { PaddingValues(horizontal = inset.horizontal.toDp(), vertical = inset.vertical.toDp()) }
+    }
 
     var view by remember { mutableStateOf<DesktopView>(DesktopView.Starting) }
     var number by remember { mutableIntStateOf(0) }
@@ -212,7 +222,8 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
     ) {
         // ---------- Desktop ----------
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
-            key(controller) { AndroidView(factory = { controller.webView }, modifier = Modifier.fillMaxSize()) }
+            // Abstand zu den Rundungen nur für das Bild; Knopf und Menü dürfen den ganzen Bildschirm nutzen.
+            key(controller) { AndroidView(factory = { controller.webView }, modifier = Modifier.fillMaxSize().padding(edge)) }
             // Unsichtbares Eingabefeld: nimmt die Tastatur entgegen, jede Taste geht sofort an den Desktop.
             BasicTextField(
                 value = input,
@@ -262,7 +273,11 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
         // ---------- Sondertasten (nur mit Tastatur, sonst gehört der Platz dem Desktop) ----------
         if (imeVisible && connected) {
             Row(
-                Modifier.fillMaxWidth().background(t.bgElev).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 3.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .background(t.bgElev)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 DesktopKey.entries.forEach { k ->
@@ -347,12 +362,15 @@ private fun FloatingButton(x: Float, y: Float, onMove: (Float, Float) -> Unit, o
             Modifier
                 .offset { IntOffset(px.roundToInt(), py.roundToInt()) }
                 .size(BUTTON_SIZE)
+                // Am Bildschirmrand hätte sonst die Zurück-Geste von Android Vorrang, und er ließe sich nicht ziehen.
+                .systemGestureExclusion()
                 .alpha(0.55f)
                 .clip(CircleShape)
                 .background(t.bgElev)
                 .border(1.dp, t.textMuted, CircleShape)
                 .pointerInput(roomX, roomY) {
-                    detectDragGestures(onDragEnd = { onMove(px / roomX, py / roomY) }) { change, drag ->
+                    val save = { onMove(px / roomX, py / roomY) }
+                    detectDragGestures(onDragEnd = save, onDragCancel = save) { change, drag ->
                         change.consume()
                         px = (px + drag.x).coerceIn(0f, roomX)
                         py = (py + drag.y).coerceIn(0f, roomY)
