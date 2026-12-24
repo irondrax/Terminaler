@@ -126,7 +126,8 @@ Voraussetzung: Android 8 oder neuer. Handy und Server müssen im selben WLAN sei
 | --- | --- |
 | Tippen (zweimal) | Klick (Doppelklick) |
 | Halten | Rechtsklick |
-| Halten und ziehen | Fenster verschieben, Text markieren |
+| Halten und ziehen | Fenster und Dateien verschieben, Text markieren (losziehen, sobald der Ring erscheint) |
+| Runder Knopf → Ziehen | Wischen verschiebt sofort, ohne Halten; noch einmal tippen: Wischen scrollt wieder |
 | Mit einem Finger wischen | Scrollen |
 | Mit zwei Fingern ziehen | Vergrößern und Ausschnitt verschieben |
 | Runder Knopf | Menü: zurück zum Terminal, Tastatur, Einfügen, Darstellung größer/kleiner, Hilfe. Ziehe ihn dorthin, wo er nicht stört. |

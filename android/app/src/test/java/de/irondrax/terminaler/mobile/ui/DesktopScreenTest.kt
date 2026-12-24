@@ -161,7 +161,7 @@ class DesktopScreenTest {
         button.performClick()
         compose.waitForIdle()
         captureScreenRoboImage("build/screenshots/desktop-menue.png")
-        for (label in listOf("Tastatur", "Einfügen", "Größer", "Kleiner", "Hilfe")) compose.onNodeWithText(label).assertExists()
+        for (label in listOf("Ziehen", "Tastatur", "Einfügen", "Größer", "Kleiner", "Hilfe")) compose.onNodeWithText(label).assertExists()
         // Die Anzeige füllt den Bildschirm bis auf den schmalen Rand für die abgerundeten Ecken
         // (die WebView-Attrappe selbst misst sich unter Robolectric nicht aus).
         val root = compose.activity.findViewById<ViewGroup>(android.R.id.content)
@@ -169,6 +169,16 @@ class DesktopScreenTest {
         val edge = ScreenCorners.inset(ScreenCorners.radius(root), root.width, root.height)
         assertEquals((root.width - 2 * edge.horizontal).toDouble(), space.width.toDouble(), 3.0)
         assertEquals((root.height - 2 * edge.vertical).toDouble(), space.height.toDouble(), 3.0)
+        // „Ziehen“ schaltet das Wischen um und wieder zurück.
+        for (on in listOf(true, false)) {
+            compose.onNodeWithText("Ziehen").performClick()
+            compose.waitForIdle()
+            assertEquals("D.drag($on)", lastJs())
+            if (on) captureScreenRoboImage("build/screenshots/desktop-ziehen.png")
+            compose.onNodeWithContentDescription("Menü des Desktops").performClick()
+            compose.waitForIdle()
+            if (on) captureScreenRoboImage("build/screenshots/desktop-ziehen-menue.png")
+        }
         compose.onNodeWithText("Terminal").performClick()
         assertEquals(1, closed)
     }

@@ -34,7 +34,8 @@ html, body {
   pointer-events: none;
 }
 #tap.show { animation: tap 0.35s ease-out; }
-#tap.hold { animation: none; opacity: 0.9; transform: scale(1.4); }
+/* So groß, dass er neben dem Finger zu sehen ist: Jetzt kann gezogen werden. */
+#tap.hold { animation: none; opacity: 0.9; transform: scale(2.8); }
 @keyframes tap {
   from { opacity: 0.9; transform: scale(0.4); }
   to { opacity: 0; transform: scale(1.2); }
