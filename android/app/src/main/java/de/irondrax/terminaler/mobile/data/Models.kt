@@ -48,6 +48,9 @@ data class Settings(
     /** Grafischer Desktop: So viel passt auf die kurze Seite des Handys (weniger = größere Darstellung). */
     val desktopUnits: Int = 540,
     val desktopHelpSeen: Boolean = false,
+    /** Lage des schwebenden Knopfes über dem Desktop (0..1, von links bzw. oben). */
+    val desktopButtonX: Float = 1f,
+    val desktopButtonY: Float = 0.45f,
 ) {
     companion object {
         const val DEFAULT_FONT_SIZE = 13

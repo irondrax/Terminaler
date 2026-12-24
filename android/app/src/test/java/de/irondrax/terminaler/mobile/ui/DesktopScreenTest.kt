@@ -4,14 +4,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.lifecycle.Lifecycle
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import de.irondrax.terminaler.mobile.data.SecretCipher
 import de.irondrax.terminaler.mobile.data.Server
 import de.irondrax.terminaler.mobile.data.Settings
@@ -30,17 +32,21 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** Desktop-Bildschirm der App. Die Seite in der WebView wird hier durch Aufrufe der Brücke ersetzt. */
+@OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w852dp-h393dp-land-xxhdpi")
 class DesktopScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @get:Rule val tmp = TemporaryFolder()
 
     private var closed = 0
     private var helpSeen = 0
+    private var moved: Pair<Float, Float>? = null
 
     private fun show() {
         val cipher = object : SecretCipher {
@@ -54,6 +60,7 @@ class DesktopScreenTest {
                     override fun close() { closed++ }
                     override fun install() = Unit
                     override fun setUnits(units: Int) = Unit
+                    override fun moveButton(x: Float, y: Float) { moved = x to y }
                     override fun helpSeen() { helpSeen++ }
                     override fun message(text: String) = Unit
                 })
@@ -82,14 +89,14 @@ class DesktopScreenTest {
     @Test fun `oeffnen, Anleitung beim ersten Mal, tippen und Sondertasten`() {
         show()
         compose.onNodeWithText("Desktop wird geöffnet …").assertExists()
-        compose.onNodeWithContentDescription("Tastatur ein- oder ausblenden").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Menü des Desktops").assertDoesNotExist()
         bridge("ready")
         assertEquals("D.open(540)", lastJs())
         bridge("state", "connected")
         compose.onNodeWithText("Verstanden").performClick()
         compose.waitForIdle()
         assertEquals(1, helpSeen)
-        compose.onNodeWithContentDescription("Tastatur ein- oder ausblenden").assertIsEnabled()
+        compose.onNodeWithContentDescription("Menü des Desktops").assertExists()
 
         // Jede Taste geht genau einmal hinaus, auch wenn das Feld intern immer gleich aussieht.
         val field = compose.onNodeWithContentDescription("Tastatureingabe für den Desktop")
@@ -100,6 +107,15 @@ class DesktopScreenTest {
         compose.waitForIdle()
         assertEquals("D.type(\"\\\"'\",false,false)", lastJs())
 
+        // Die Sondertasten erscheinen nur zusammen mit der Tastatur.
+        compose.onNodeWithText("Strg").assertDoesNotExist()
+        compose.runOnUiThread {
+            val ime = androidx.core.view.WindowInsetsCompat.Builder()
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, 300))
+                .setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), true).build()
+            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(compose.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0), ime)
+        }
+        compose.waitForIdle()
         // Strg gilt für genau eine Taste.
         compose.onNodeWithText("Strg").performClick()
         compose.waitForIdle()
@@ -109,6 +125,30 @@ class DesktopScreenTest {
         compose.onNodeWithText("←").performClick()
         compose.waitForIdle()
         assertEquals("D.key(\"Left\",false,false)", lastJs())
+    }
+
+    @Test fun `immer quer und ohne Leisten, der Knopf laesst sich verschieben und oeffnet das Menue`() {
+        show()
+        assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, compose.activity.requestedOrientation)
+        bridge("ready")
+        bridge("state", "connected")
+        compose.onNodeWithText("Verstanden").performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage("build/screenshots/desktop-rahmen.png")
+        val button = compose.onNodeWithContentDescription("Menü des Desktops")
+        button.performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(-600f, 200f), 300) }
+        compose.waitForIdle()
+        assertTrue("verschoben: $moved", moved!!.first in 0.5f..0.9f && moved!!.second in 0.5f..0.8f)
+        button.performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage("build/screenshots/desktop-menue.png")
+        for (label in listOf("Tastatur", "Einfügen", "Größer", "Kleiner", "Hilfe")) compose.onNodeWithText(label).assertExists()
+        // Die Anzeige bekommt den ganzen Bildschirm (die WebView-Attrappe selbst misst sich unter Robolectric nicht aus).
+        val root = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+        val space = webView().parent as View
+        assertEquals(root.width to root.height, space.width to space.height)
+        compose.onNodeWithText("Terminal").performClick()
+        assertEquals(1, closed)
     }
 
     @Test fun `Fehler wird angezeigt, danach geht es zum Terminal zurueck`() {

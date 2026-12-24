@@ -113,6 +113,7 @@ interface SessionActions {
     /** Gespeichertes (entschlüsseltes) Passwort des Servers oder null. */
     fun savedPassword(server: Server): String?
     fun setDesktopUnits(units: Int)
+    fun moveDesktopButton(x: Float, y: Float)
     fun desktopHelpSeen()
 }
 
@@ -572,6 +573,7 @@ fun SessionScreen(
                 }
 
                 override fun setUnits(units: Int) = actions.setDesktopUnits(units)
+                override fun moveButton(x: Float, y: Float) = actions.moveDesktopButton(x, y)
                 override fun helpSeen() = actions.desktopHelpSeen()
                 override fun message(text: String) = actions.message(text)
             },
