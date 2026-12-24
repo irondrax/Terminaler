@@ -209,5 +209,6 @@ private fun sessionActions(vm: AppViewModel) = object : SessionActions {
     override fun message(text: String) = vm.message(text)
     override fun savedPassword(server: Server): String? = vm.store.getServerSecret(server.id)
     override fun setDesktopUnits(units: Int) = vm.updateSettings { it.copy(desktopUnits = units) }
+    override fun moveDesktopButton(x: Float, y: Float) = vm.updateSettings { it.copy(desktopButtonX = x, desktopButtonY = y) }
     override fun desktopHelpSeen() = vm.updateSettings { it.copy(desktopHelpSeen = true) }
 }

@@ -1,13 +1,23 @@
 package de.irondrax.terminaler.mobile.ui.desktop
 
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.os.Build
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -18,11 +28,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -31,17 +42,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material.icons.outlined.ZoomOut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,10 +70,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,10 +86,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import de.irondrax.terminaler.mobile.data.Server
 import de.irondrax.terminaler.mobile.data.Settings
@@ -87,6 +101,8 @@ import de.irondrax.terminaler.mobile.ui.components.GradientButton
 import de.irondrax.terminaler.mobile.ui.terminal.KeyCodes
 import de.irondrax.terminaler.mobile.ui.theme.AppColors
 import de.irondrax.terminaler.mobile.ui.theme.MonoFont
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 const val INSTALL_DESKTOP = "sudo apt install -y tigervnc-standalone-server"
 
@@ -98,6 +114,8 @@ interface DesktopActions {
     /** Zum Terminal wechseln und TigerVNC installieren. */
     fun install()
     fun setUnits(units: Int)
+    /** Neue Lage des schwebenden Knopfes, jeweils 0..1 der freien Fläche. */
+    fun moveButton(x: Float, y: Float)
     fun helpSeen()
     fun message(text: String)
 }
@@ -126,6 +144,19 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    FullscreenLandscape()
+    // Erst öffnen, wenn das Handy gedreht ist: Der Desktop startet dann gleich in der richtigen Größe.
+    // Lässt sich nicht drehen (z. B. geteilter Bildschirm), geht es nach kurzer Zeit trotzdem los.
+    var turned by remember { mutableStateOf(landscape) }
+    LaunchedEffect(landscape) {
+        if (!landscape) delay(1500)
+        turned = true
+    }
+    if (!turned) {
+        Box(Modifier.fillMaxSize().background(Color.Black))
+        BackHandler { actions.close() }
+        return
+    }
     val imeVisible = WindowInsets.isImeVisible
 
     var view by remember { mutableStateOf<DesktopView>(DesktopView.Starting) }
@@ -169,81 +200,16 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
         alt = false
     }
 
-    BackHandler { actions.close() }
+    BackHandler { if (menu) menu = false else actions.close() }
 
     Column(
         Modifier
             .fillMaxSize()
-            .background(t.bgElev)
+            .background(Color.Black)
             // Berührungen nicht an das Terminal darunter weiterreichen
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            .systemBarsPadding()
             .imePadding(),
     ) {
-        // ---------- Kopfzeile ----------
-        Row(
-            Modifier.fillMaxWidth().height(if (landscape) 40.dp else 52.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = actions::close) {
-                Icon(Icons.Outlined.Terminal, null, tint = t.accentHover, modifier = Modifier.size(20.dp))
-                Text("  Terminal", color = t.accentHover)
-            }
-            Text(
-                server.name,
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(
-                enabled = connected,
-                onClick = {
-                    if (imeVisible) {
-                        keyboard?.hide()
-                    } else {
-                        focus.requestFocus()
-                        keyboard?.show()
-                    }
-                },
-            ) {
-                Icon(Icons.Outlined.Keyboard, contentDescription = "Tastatur ein- oder ausblenden", tint = if (imeVisible) t.accentHover else t.text)
-            }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Mehr") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Text vom Handy einfügen") },
-                        leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) },
-                        enabled = connected,
-                        onClick = {
-                            menu = false
-                            val text = clipboard.getText()?.text
-                            if (text.isNullOrEmpty()) actions.message("Die Zwischenablage ist leer.") else controller.paste(text)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Darstellung größer") },
-                        leadingIcon = { Icon(Icons.Outlined.ZoomIn, null) },
-                        enabled = connected && settings.desktopUnits > Settings.MIN_DESKTOP_UNITS,
-                        onClick = { menu = false; actions.setUnits(settings.desktopUnits - Settings.DESKTOP_UNITS_STEP) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Darstellung kleiner") },
-                        leadingIcon = { Icon(Icons.Outlined.ZoomOut, null) },
-                        enabled = connected && settings.desktopUnits < Settings.MAX_DESKTOP_UNITS,
-                        onClick = { menu = false; actions.setUnits(settings.desktopUnits + Settings.DESKTOP_UNITS_STEP) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Bedienung anzeigen") },
-                        leadingIcon = { Icon(Icons.Outlined.TouchApp, null) },
-                        onClick = { menu = false; help = true },
-                    )
-                }
-            }
-        }
-
         // ---------- Desktop ----------
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
             key(controller) { AndroidView(factory = { controller.webView }, modifier = Modifier.fillMaxSize()) }
@@ -261,12 +227,42 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
                 modifier = Modifier.size(1.dp).alpha(0f).focusRequester(focus).semantics { contentDescription = "Tastatureingabe für den Desktop" },
             )
             DesktopOverlay(view, controller::open, actions)
+            if (connected && !menu) {
+                FloatingButton(settings.desktopButtonX, settings.desktopButtonY, actions::moveButton) { menu = true }
+            }
+            if (menu) {
+                DesktopMenu(
+                    onDismiss = { menu = false },
+                    items = listOf(
+                        MenuItem("Terminal", Icons.Outlined.Terminal) { actions.close() },
+                        MenuItem("Tastatur", Icons.Outlined.Keyboard) {
+                            if (imeVisible) {
+                                keyboard?.hide()
+                            } else {
+                                focus.requestFocus()
+                                keyboard?.show()
+                            }
+                        },
+                        MenuItem("Einfügen", Icons.Outlined.ContentPaste) {
+                            val text = clipboard.getText()?.text
+                            if (text.isNullOrEmpty()) actions.message("Die Zwischenablage ist leer.") else controller.paste(text)
+                        },
+                        MenuItem("Größer", Icons.Outlined.ZoomIn, settings.desktopUnits > Settings.MIN_DESKTOP_UNITS) {
+                            actions.setUnits(settings.desktopUnits - Settings.DESKTOP_UNITS_STEP)
+                        },
+                        MenuItem("Kleiner", Icons.Outlined.ZoomOut, settings.desktopUnits < Settings.MAX_DESKTOP_UNITS) {
+                            actions.setUnits(settings.desktopUnits + Settings.DESKTOP_UNITS_STEP)
+                        },
+                        MenuItem("Hilfe", Icons.Outlined.TouchApp) { help = true },
+                    ),
+                )
+            }
         }
 
-        // ---------- Sondertasten ----------
-        if (!landscape || imeVisible) {
+        // ---------- Sondertasten (nur mit Tastatur, sonst gehört der Platz dem Desktop) ----------
+        if (imeVisible && connected) {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().background(t.bgElev).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 DesktopKey.entries.forEach { k ->
@@ -274,7 +270,7 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
                     Box(
                         Modifier
                             .defaultMinSize(minWidth = 44.dp)
-                            .height(38.dp)
+                            .height(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (on) t.accent else t.bgElev2)
                             .border(1.dp, if (on) t.accent else t.border, RoundedCornerShape(10.dp))
@@ -300,6 +296,112 @@ fun DesktopScreen(sessions: SessionManager, server: Server, settings: Settings, 
         DesktopHelp {
             help = false
             actions.helpSeen()
+        }
+    }
+}
+
+/** Solange der Desktop zu sehen ist: Querformat und ganzer Bildschirm, ohne Status- und Navigationsleiste. */
+@SuppressLint("WrongConstant") // beim Verlassen werden die vorher gelesenen Werte zurückgesetzt
+@Composable
+private fun FullscreenLandscape() {
+    val activity = LocalContext.current.findActivity() ?: return
+    DisposableEffect(activity) {
+        val window = activity.window
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        val orientation = activity.requestedOrientation
+        val cutout = if (Build.VERSION.SDK_INT >= 28) window.attributes.layoutInDisplayCutoutMode else 0
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+        if (Build.VERSION.SDK_INT >= 28) {
+            // Auch den Streifen neben der Kamera nutzen
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        onDispose {
+            activity.requestedOrientation = orientation
+            bars.show(WindowInsetsCompat.Type.systemBars())
+            if (Build.VERSION.SDK_INT >= 28) {
+                window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = cutout }
+            }
+        }
+    }
+}
+
+private fun Context.findActivity(): Activity? = generateSequence(this) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
+
+private val BUTTON_SIZE = 40.dp
+
+/** Kleiner, halb durchsichtiger Knopf über dem Desktop; lässt sich an eine freie Stelle ziehen. */
+@Composable
+private fun FloatingButton(x: Float, y: Float, onMove: (Float, Float) -> Unit, onClick: () -> Unit) {
+    val t = AppColors.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val roomX = with(density) { (maxWidth - BUTTON_SIZE).toPx() }.coerceAtLeast(1f)
+        val roomY = with(density) { (maxHeight - BUTTON_SIZE).toPx() }.coerceAtLeast(1f)
+        var px by remember(x, roomX) { mutableFloatStateOf(x.coerceIn(0f, 1f) * roomX) }
+        var py by remember(y, roomY) { mutableFloatStateOf(y.coerceIn(0f, 1f) * roomY) }
+        Box(
+            Modifier
+                .offset { IntOffset(px.roundToInt(), py.roundToInt()) }
+                .size(BUTTON_SIZE)
+                .alpha(0.55f)
+                .clip(CircleShape)
+                .background(t.bgElev)
+                .border(1.dp, t.textMuted, CircleShape)
+                .pointerInput(roomX, roomY) {
+                    detectDragGestures(onDragEnd = { onMove(px / roomX, py / roomY) }) { change, drag ->
+                        change.consume()
+                        px = (px + drag.x).coerceIn(0f, roomX)
+                        py = (py + drag.y).coerceIn(0f, roomY)
+                    }
+                }
+                .clickable(onClick = onClick)
+                .semantics { contentDescription = "Menü des Desktops" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.MoreHoriz, null, tint = t.text, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+private class MenuItem(val label: String, val icon: ImageVector, val enabled: Boolean = true, val onClick: () -> Unit)
+
+/** Menü des schwebenden Knopfes. Kein Popup-Fenster: Das würde die ausgeblendeten Leisten zurückholen. */
+@Composable
+private fun DesktopMenu(items: List<MenuItem>, onDismiss: () -> Unit) {
+    val t = AppColors.current
+    Box(
+        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(t.bgElev)
+                .border(1.dp, t.borderStrong, RoundedCornerShape(24.dp))
+                .horizontalScroll(rememberScrollState())
+                .padding(6.dp),
+        ) {
+            items.forEach { item ->
+                Column(
+                    Modifier
+                        .size(width = 78.dp, height = 66.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .alpha(if (item.enabled) 1f else 0.4f)
+                        .clickable(enabled = item.enabled) {
+                            onDismiss()
+                            item.onClick()
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(item.icon, null, tint = t.accentHover, modifier = Modifier.size(24.dp))
+                    Text(item.label, fontSize = 12.sp, color = t.text, maxLines = 1)
+                }
+            }
         }
     }
 }
@@ -365,7 +467,7 @@ private fun DesktopHelp(onDismiss: () -> Unit) {
                     "Halten und ziehen" to "Fenster verschieben, Text markieren",
                     "Mit einem Finger wischen" to "Scrollen",
                     "Mit zwei Fingern ziehen" to "Vergrößern und Ausschnitt verschieben",
-                    "Tastatur-Symbol oben" to "Text eingeben",
+                    "Runder Knopf" to "Tastatur, Einfügen, Größe und zurück zum Terminal. Halte ihn und ziehe ihn dorthin, wo er nicht stört.",
                 ).forEach { (gesture, effect) ->
                     Column {
                         Text(gesture, fontWeight = FontWeight.SemiBold, color = t.text)

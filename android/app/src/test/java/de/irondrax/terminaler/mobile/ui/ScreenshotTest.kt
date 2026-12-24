@@ -27,8 +27,6 @@ import de.irondrax.terminaler.mobile.session.SessionManager
 import de.irondrax.terminaler.mobile.session.SessionState
 import de.irondrax.terminaler.mobile.ssh.FoundDevice
 import de.irondrax.terminaler.mobile.ssh.FriendlyError
-import de.irondrax.terminaler.mobile.ui.desktop.DesktopActions
-import de.irondrax.terminaler.mobile.ui.desktop.DesktopScreen
 import de.irondrax.terminaler.mobile.ui.home.HomeScreen
 import de.irondrax.terminaler.mobile.ui.server.ServerEditScreen
 import de.irondrax.terminaler.mobile.ui.settings.SettingsScreen
@@ -137,25 +135,6 @@ class ScreenshotTest {
         )
     }
 
-    // Wie beim Terminal: Das Bild des Desktops wird für docs/android/desktop.png separat eingesetzt.
-    @Test fun desktop() = shot("desktop-rahmen", dir = File("build/screenshots")) { DesktopFrame() }
-
-    @Test
-    @Config(qualifiers = "w852dp-h393dp-land-xxhdpi")
-    fun desktopLandscape() = shot("desktop-quer-rahmen", dir = File("build/screenshots")) { DesktopFrame() }
-
-    @Composable
-    private fun DesktopFrame() = DesktopScreen(
-        sessions(), servers[0], Settings(desktopHelpSeen = true),
-        object : DesktopActions {
-            override fun close() = Unit
-            override fun install() = Unit
-            override fun setUnits(units: Int) = Unit
-            override fun helpSeen() = Unit
-            override fun message(text: String) = Unit
-        },
-    )
-
     @Test fun sessionError() = shot("fehler") {
         SessionScreen(
             sessions = sessions(),
@@ -220,6 +199,7 @@ class ScreenshotTest {
         override fun message(text: String) = Unit
         override fun savedPassword(server: Server): String? = null
         override fun setDesktopUnits(units: Int) = Unit
+        override fun moveDesktopButton(x: Float, y: Float) = Unit
         override fun desktopHelpSeen() = Unit
     }
 

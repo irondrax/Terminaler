@@ -74,8 +74,11 @@ Deine Daten (Server, Verlauf, Einstellungen) liegen unter `%APPDATA%\Terminaler\
 <p>
   <img src="docs/android/home.png" width="24%" alt="Serverliste">
   <img src="docs/android/terminal.png" width="24%" alt="Terminal mit Befehlszeile">
-  <img src="docs/android/desktop.png" width="24%" alt="Grafischer Desktop des Servers">
   <img src="docs/android/verlauf.png" width="24%" alt="Verlauf">
+  <img src="docs/android/einstellungen.png" width="24%" alt="Einstellungen">
+</p>
+<p>
+  <img src="docs/android/desktop.png" width="98%" alt="Grafischer Desktop des Servers im Querformat">
 </p>
 
 Die Android-Version funktioniert wie am PC und ist für die Bedienung mit dem Finger gemacht.
@@ -85,7 +88,7 @@ Die Android-Version funktioniert wie am PC und ist für die Bedienung mit dem Fi
 - **Befehlszeile statt Fummelei:** Befehle tippst du unten in ein normales Eingabefeld und schickst sie mit ➤ ab. Darüber stehen passende **Vorschläge aus dem Verlauf**, ein Tipp übernimmt sie.
 - **Tastenleiste:** `Esc`, `Tab`, `Strg`, Pfeiltasten, `/ - | ~` und ein roter **Stopp**-Knopf (bricht den laufenden Befehl ab, wie `Strg+C`).
 - **Verlauf** (Uhr-Symbol oben): alle bisherigen Befehle mit Suche. Antippen übernimmt den Befehl in die Befehlszeile, ▶ führt ihn sofort aus, ★ macht ihn zum Favoriten. Passwörter landen nie im Verlauf.
-- **Grafischer Desktop** (Bildschirm-Symbol oben): zeigt die Cinnamon-Oberfläche deines Servers auf dem Handy, hoch oder quer. Es ist derselbe Desktop wie in der Windows-Version: am PC anfangen, am Handy weitermachen. Alles läuft durch die SSH-Verbindung, es wird kein Port geöffnet. Fehlt TigerVNC auf dem Server, führt die App durch die Installation. Hintergrundbild und Animationen sind dort abgeschaltet, das spart Daten, Akku und Serverlast; am echten Monitor des Servers bleibt alles, wie es ist. Ist die App im Hintergrund, pausiert die Übertragung.
+- **Grafischer Desktop** (Bildschirm-Symbol oben): zeigt die Cinnamon-Oberfläche deines Servers im Querformat auf dem ganzen Bildschirm. Es ist derselbe Desktop wie in der Windows-Version: am PC anfangen, am Handy weitermachen. Alles läuft durch die SSH-Verbindung, es wird kein Port geöffnet. Fehlt TigerVNC auf dem Server, führt die App durch die Installation. Hintergrundbild und Animationen gibt es dort nicht, das spart Daten, Akku und Serverlast; am echten Monitor des Servers bleibt alles, wie es ist. Ist die App im Hintergrund, pausiert die Übertragung.
 - **Programme wie `nano`, `htop` oder `less`** funktionieren: Die App schaltet dafür automatisch auf **Direkteingabe** um (jede Taste geht sofort an den Server). Mit dem Knopf links neben dem Eingabefeld schaltest du auch selbst um.
 - **Passwortabfragen** (z. B. bei `sudo`) erkennt die App: Das Eingabefeld wird gelb, die Eingabe ist verdeckt und wird nicht gespeichert.
   Ist das Passwort des Servers gespeichert, erscheint darüber **„Passwort per Fingerabdruck einfügen“**: Nach Fingerabdruck, Gesichtserkennung oder Geräte-PIN schickt die App das Passwort direkt ans Terminal. Sie tut das nur, solange das Terminal gerade nach einem Passwort fragt. Bei Abfragen für andere Rechner oder Dienste (z. B. `git push` zu GitHub) erscheint der Knopf nicht.
@@ -126,9 +129,9 @@ Voraussetzung: Android 8 oder neuer. Handy und Server müssen im selben WLAN sei
 | Halten und ziehen | Fenster verschieben, Text markieren |
 | Mit einem Finger wischen | Scrollen |
 | Mit zwei Fingern ziehen | Vergrößern und Ausschnitt verschieben |
-| Tastatur-Symbol oben | Text eingeben; darunter Esc, Tab, Strg, Alt, Pfeile, Entf |
-| ⋮ → Text vom Handy einfügen | Fügt die Zwischenablage ein (Kopiertes aus dem Desktop landet automatisch auf dem Handy) |
-| ⋮ → Darstellung größer/kleiner | Schrift und Symbole im Desktop anpassen |
+| Runder Knopf | Menü: zurück zum Terminal, Tastatur, Einfügen, Darstellung größer/kleiner, Hilfe. Ziehe ihn dorthin, wo er nicht stört. |
+
+Mit der Tastatur erscheinen auch Esc, Tab, Strg, Alt, Pfeile und Entf. Im Desktop kopierter Text landet automatisch auf dem Handy.
 
 ## Neue Version veröffentlichen (für Entwickler)
 

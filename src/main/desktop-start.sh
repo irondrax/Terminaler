@@ -70,13 +70,15 @@ fi
 # den Einstellungen des Desktops wieder ein. Cinnamons eigene Fenstereffekte sind in der 2D-Sitzung schon aus;
 # schaltet man sie UND den blinkenden Cursor zusätzlich ab, hängt Cinnamon 6.0 in einer Schleife (35 % eines Kerns).
 if [ ! -e "$state/defaults-2" ]; then
-  gsettings set org.cinnamon.desktop.background.slideshow slideshow-enabled false
-  gsettings set org.cinnamon.desktop.background picture-options none
-  gsettings set org.cinnamon.desktop.background color-shading-type solid
-  gsettings set org.cinnamon.desktop.background primary-color '#1c2230'
   gsettings set $ui enable-animations false
   : > "$state/defaults-2"
 fi
+
+# Kein Hintergrundbild. Bei jedem Öffnen, weil manche Programme das Bild von sich aus wieder einstellen.
+gsettings set org.cinnamon.desktop.background.slideshow slideshow-enabled false
+gsettings set org.cinnamon.desktop.background picture-options none
+gsettings set org.cinnamon.desktop.background color-shading-type solid
+gsettings set org.cinnamon.desktop.background primary-color '#000000'
 
 # Nur bei Änderungen eingreifen, damit eigene Anpassungen im Desktop erhalten bleiben
 wanted="$2 $text $cursor $panels"
@@ -102,9 +104,24 @@ fi
 exit 0
 SCALE
 
+# Das Hintergrundbild zeichnet ein eigenes Hilfsprogramm. Neue Desktops starten es gar nicht erst (siehe unten);
+# in einem schon laufenden wird es angehalten, nachdem es das Bild entfernt hat. Beenden hilft nicht, Cinnamon
+# startet es neu. Nur das Programm dieses Desktops, nicht das vom echten Monitor.
+freeze_background() {
+  for pid in $(pgrep -u "$(id -u)" -x csd-background); do
+    tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -qx "DISPLAY=:$(cat "$dir/display")" || continue
+    kill -CONT "$pid"
+    DBUS_SESSION_BUS_ADDRESS=$(cat "$dir/bus") DCONF_PROFILE="$profile" \
+      gsettings set org.cinnamon.desktop.background picture-options none
+    sleep 0.4
+    kill -STOP "$pid"
+  done
+}
+
 if running; then
   if [ -s "$dir/bus" ]; then
     DBUS_SESSION_BUS_ADDRESS=$(cat "$dir/bus") sh "$dir/scale.sh" "$profile" "$scale" live >>"$log" 2>&1 9>&-
+    freeze_background >>"$log" 2>&1
   fi
   say ready "$sock"
 fi
@@ -152,6 +169,11 @@ unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER
 export DISPLAY=":$num" XAUTHORITY="$auth" XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 \
   XDG_CURRENT_DESKTOP="$name" XDG_SESSION_DESKTOP="$short" DESKTOP_SESSION="$short" \
   LIBGL_ALWAYS_SOFTWARE=1 DCONF_PROFILE="$profile"
+# Gleichnamige Autostart-Datei in einem vorrangigen Ordner: schaltet das Zeichnen des Hintergrundbilds ab
+mkdir -p "$dir/xdg/autostart"
+printf '[Desktop Entry]\nType=Application\nName=Hintergrundbild\nExec=true\nHidden=true\n' \
+  > "$dir/xdg/autostart/cinnamon-settings-daemon-background.desktop"
+export XDG_CONFIG_DIRS="$dir/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
 cd "$HOME" || exit 1
 
 # Eigener Nachrichten-Bus: So stört dieser Desktop eine Anmeldung direkt am Server nicht.

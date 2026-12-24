@@ -100,6 +100,7 @@ class SessionScreenTest {
         override fun message(text: String) = Unit
         override fun savedPassword(server: Server): String? = null
         override fun setDesktopUnits(units: Int) = Unit
+        override fun moveDesktopButton(x: Float, y: Float) = Unit
         override fun desktopHelpSeen() = Unit
     }
 }
