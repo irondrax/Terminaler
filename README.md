@@ -74,8 +74,8 @@ Deine Daten (Server, Verlauf, Einstellungen) liegen unter `%APPDATA%\Terminaler\
 <p>
   <img src="docs/android/home.png" width="24%" alt="Serverliste">
   <img src="docs/android/terminal.png" width="24%" alt="Terminal mit Befehlszeile">
+  <img src="docs/android/desktop.png" width="24%" alt="Grafischer Desktop des Servers">
   <img src="docs/android/verlauf.png" width="24%" alt="Verlauf">
-  <img src="docs/android/einstellungen.png" width="24%" alt="Einstellungen">
 </p>
 
 Die Android-Version funktioniert wie am PC und ist für die Bedienung mit dem Finger gemacht.
@@ -85,6 +85,7 @@ Die Android-Version funktioniert wie am PC und ist für die Bedienung mit dem Fi
 - **Befehlszeile statt Fummelei:** Befehle tippst du unten in ein normales Eingabefeld und schickst sie mit ➤ ab. Darüber stehen passende **Vorschläge aus dem Verlauf**, ein Tipp übernimmt sie.
 - **Tastenleiste:** `Esc`, `Tab`, `Strg`, Pfeiltasten, `/ - | ~` und ein roter **Stopp**-Knopf (bricht den laufenden Befehl ab, wie `Strg+C`).
 - **Verlauf** (Uhr-Symbol oben): alle bisherigen Befehle mit Suche. Antippen übernimmt den Befehl in die Befehlszeile, ▶ führt ihn sofort aus, ★ macht ihn zum Favoriten. Passwörter landen nie im Verlauf.
+- **Grafischer Desktop** (Bildschirm-Symbol oben): zeigt die Cinnamon-Oberfläche deines Servers auf dem Handy, hoch oder quer. Es ist derselbe Desktop wie in der Windows-Version: am PC anfangen, am Handy weitermachen. Alles läuft durch die SSH-Verbindung, es wird kein Port geöffnet. Fehlt TigerVNC auf dem Server, führt die App durch die Installation.
 - **Programme wie `nano`, `htop` oder `less`** funktionieren: Die App schaltet dafür automatisch auf **Direkteingabe** um (jede Taste geht sofort an den Server). Mit dem Knopf links neben dem Eingabefeld schaltest du auch selbst um.
 - **Passwortabfragen** (z. B. bei `sudo`) erkennt die App: Das Eingabefeld wird gelb, die Eingabe ist verdeckt und wird nicht gespeichert.
   Ist das Passwort des Servers gespeichert, erscheint darüber **„Passwort per Fingerabdruck einfügen“**: Nach Fingerabdruck, Gesichtserkennung oder Geräte-PIN schickt die App das Passwort direkt ans Terminal. Sie tut das nur, solange das Terminal gerade nach einem Passwort fragt. Bei Abfragen für andere Rechner oder Dienste (z. B. `git push` zu GitHub) erscheint der Knopf nicht.
@@ -115,6 +116,19 @@ Voraussetzung: Android 8 oder neuer. Handy und Server müssen im selben WLAN sei
 | Einfügen | Lange ins Eingabefeld drücken oder ⋮ → Einfügen |
 | Schrift größer/kleiner | Mit zwei Fingern ziehen oder ⋮ → Schrift größer/kleiner |
 | Verbindung trennen | Pfeil oben links oder ⋮ → Trennen |
+
+**Im grafischen Desktop:**
+
+| Geste | Wirkung |
+| --- | --- |
+| Tippen (zweimal) | Klick (Doppelklick) |
+| Halten | Rechtsklick |
+| Halten und ziehen | Fenster verschieben, Text markieren |
+| Mit einem Finger wischen | Scrollen |
+| Mit zwei Fingern ziehen | Vergrößern und Ausschnitt verschieben |
+| Tastatur-Symbol oben | Text eingeben; darunter Esc, Tab, Strg, Alt, Pfeile, Entf |
+| ⋮ → Text vom Handy einfügen | Fügt die Zwischenablage ein (Kopiertes aus dem Desktop landet automatisch auf dem Handy) |
+| ⋮ → Darstellung größer/kleiner | Schrift und Symbole im Desktop anpassen |
 
 ## Neue Version veröffentlichen (für Entwickler)
 
@@ -160,8 +174,8 @@ Aufbau:
 - `src/main/`: Hauptprozess (SSH-Verbindung, Datenablage, Netzwerksuche, Updates)
 - `src/preload.js`: sichere Brücke zur Oberfläche
 - `src/renderer/`: Oberfläche (HTML/CSS/JS, Terminal mit xterm.js)
-- `android/`: Terminaler Mobile (Kotlin, Jetpack Compose; Terminal mit xterm.js in einer WebView, SSH mit JSch).
-  Befehlserkennung (`history-capture.js`) und Farbdesigns (`themes.js`) teilt sie sich mit der Desktop-Version.
+- `android/`: Terminaler Mobile (Kotlin, Jetpack Compose; Terminal mit xterm.js und Desktop mit noVNC in einer WebView, SSH mit JSch).
+  Befehlserkennung (`history-capture.js`), Farbdesigns (`themes.js`) und das Startskript für den grafischen Desktop (`desktop-start.sh`) teilt sie sich mit der Desktop-Version.
 
 ```bash
 cd android

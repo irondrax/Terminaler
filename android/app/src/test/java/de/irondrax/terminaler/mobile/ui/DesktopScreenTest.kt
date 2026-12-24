@@ -1,0 +1,147 @@
+package de.irondrax.terminaler.mobile.ui
+
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import de.irondrax.terminaler.mobile.data.SecretCipher
+import de.irondrax.terminaler.mobile.data.Server
+import de.irondrax.terminaler.mobile.data.Settings
+import de.irondrax.terminaler.mobile.data.Store
+import de.irondrax.terminaler.mobile.session.SessionManager
+import de.irondrax.terminaler.mobile.ui.desktop.DesktopActions
+import de.irondrax.terminaler.mobile.ui.desktop.DesktopController
+import de.irondrax.terminaler.mobile.ui.desktop.DesktopScreen
+import de.irondrax.terminaler.mobile.ui.theme.TerminalerTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** Desktop-Bildschirm der App. Die Seite in der WebView wird hier durch Aufrufe der Brücke ersetzt. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
+class DesktopScreenTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val tmp = TemporaryFolder()
+
+    private var closed = 0
+    private var helpSeen = 0
+
+    private fun show() {
+        val cipher = object : SecretCipher {
+            override fun encrypt(plain: String) = plain
+            override fun decrypt(encrypted: String) = encrypted
+        }
+        val sessions = SessionManager(Store(File(tmp.root, "d.json"), cipher))
+        compose.setContent {
+            TerminalerTheme("nachtblau") {
+                DesktopScreen(sessions, Server("1", "Mint", "192.168.178.20", 22, "gg"), Settings(), object : DesktopActions {
+                    override fun close() { closed++ }
+                    override fun install() = Unit
+                    override fun setUnits(units: Int) = Unit
+                    override fun helpSeen() { helpSeen++ }
+                    override fun message(text: String) = Unit
+                })
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun webView(): WebView {
+        fun find(v: View): WebView? = v as? WebView
+            ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        return find(compose.activity.window.decorView)!!
+    }
+
+    /** Ruft die Brücke so auf wie die Seite in der WebView. */
+    private fun bridge(name: String, vararg args: Any) {
+        val b = shadowOf(webView()).getJavascriptInterface("Android")
+        val m = b.javaClass.methods.first { it.name == name && it.parameterCount == args.size }
+        m.isAccessible = true
+        m.invoke(b, *args)
+        compose.waitForIdle()
+    }
+
+    private fun lastJs() = shadowOf(webView()).lastEvaluatedJavascript
+
+    @Test fun `oeffnen, Anleitung beim ersten Mal, tippen und Sondertasten`() {
+        show()
+        compose.onNodeWithText("Desktop wird geöffnet …").assertExists()
+        compose.onNodeWithContentDescription("Tastatur ein- oder ausblenden").assertIsNotEnabled()
+        bridge("ready")
+        assertEquals("D.open(540)", lastJs())
+        bridge("state", "connected")
+        compose.onNodeWithText("Verstanden").performClick()
+        compose.waitForIdle()
+        assertEquals(1, helpSeen)
+        compose.onNodeWithContentDescription("Tastatur ein- oder ausblenden").assertIsEnabled()
+
+        // Jede Taste geht genau einmal hinaus, auch wenn das Feld intern immer gleich aussieht.
+        val field = compose.onNodeWithContentDescription("Tastatureingabe für den Desktop")
+        field.performTextInput("ä")
+        compose.waitForIdle()
+        assertEquals("D.type(\"ä\",false,false)", lastJs())
+        field.performTextInput("\"'")
+        compose.waitForIdle()
+        assertEquals("D.type(\"\\\"'\",false,false)", lastJs())
+
+        // Strg gilt für genau eine Taste.
+        compose.onNodeWithText("Strg").performClick()
+        compose.waitForIdle()
+        field.performTextInput("s")
+        compose.waitForIdle()
+        assertEquals("D.type(\"s\",true,false)", lastJs())
+        compose.onNodeWithText("←").performClick()
+        compose.waitForIdle()
+        assertEquals("D.key(\"Left\",false,false)", lastJs())
+    }
+
+    @Test fun `Fehler wird angezeigt, danach geht es zum Terminal zurueck`() {
+        show()
+        bridge("ready")
+        bridge("open", 1080, 1924, 2.0)
+        compose.onNodeWithText("Du bist nicht mit dem Server verbunden.").assertExists()
+        compose.onNodeWithText("Erneut versuchen").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Desktop wird geöffnet …").assertExists()
+        bridge("state", "closed")
+        compose.onNodeWithText("Desktop wurde geschlossen").assertExists()
+        compose.onNodeWithText("Zum Terminal").performClick()
+        assertEquals(1, closed)
+    }
+
+    @Test fun `die Seite kommt aus der App, sonst nichts`() {
+        show()
+        val client = webView().webViewClient
+        fun status(url: String): Int {
+            val request = object : android.webkit.WebResourceRequest {
+                override fun getUrl() = android.net.Uri.parse(url)
+                override fun isForMainFrame() = false
+                override fun isRedirect() = false
+                override fun hasGesture() = false
+                override fun getMethod() = "GET"
+                override fun getRequestHeaders() = emptyMap<String, String>()
+            }
+            val r = client.shouldInterceptRequest(webView(), request)!!
+            return if (r.statusCode == 404) 404 else r.data.use { it.readBytes().size }.also { assertTrue(url, it > 100) }.let { 200 }
+        }
+        for (f in DesktopController.FILES.keys) assertEquals(f, 200, status(DesktopController.ORIGIN + f))
+        assertEquals(404, status("https://example.com/index.html"))
+        assertEquals(404, status(DesktopController.ORIGIN + "desktop-start.sh"))
+        assertTrue(compose.activity.assets.open("desktop/desktop-start.sh").bufferedReader().readText().contains("Xtigervnc"))
+    }
+}

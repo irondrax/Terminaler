@@ -31,12 +31,35 @@ class TestSshServer(keyboardInteractiveOnly: Boolean = false) : AutoCloseable {
             listOf(UserAuthPasswordFactory.INSTANCE, UserAuthKeyboardInteractiveFactory.INSTANCE)
         }
         setShellFactory { FakeShell() }
+        // Befehle neben der Shell: "wc" zählt die Bytes der Eingabe, "warten" endet nie.
+        setCommandFactory { _, command -> FakeCommand(command) }
         start()
     }
 
     val port: Int get() = server.port
 
     override fun close() = server.stop(true)
+
+    private class FakeCommand(private val command: String) : Command {
+        private lateinit var input: InputStream
+        private lateinit var out: OutputStream
+        private lateinit var exit: ExitCallback
+        override fun setInputStream(`in`: InputStream) { input = `in` }
+        override fun setOutputStream(o: OutputStream) { out = o }
+        override fun setErrorStream(err: OutputStream) = Unit
+        override fun setExitCallback(callback: ExitCallback) { exit = callback }
+        override fun start(channel: ChannelSession, env: Environment) {
+            thread(isDaemon = true) {
+                runCatching {
+                    if (command == "warten") Thread.sleep(60_000)
+                    out.write("$command: ${input.readBytes().size}\n".toByteArray())
+                    out.flush()
+                    exit.onExit(0)
+                }
+            }
+        }
+        override fun destroy(channel: ChannelSession) = Unit
+    }
 
     private class FakeShell : Command {
         private lateinit var input: InputStream

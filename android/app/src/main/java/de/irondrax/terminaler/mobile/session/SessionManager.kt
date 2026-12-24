@@ -5,10 +5,14 @@ import de.irondrax.terminaler.mobile.data.Store
 import de.irondrax.terminaler.mobile.ssh.CloseReason
 import de.irondrax.terminaler.mobile.ssh.ConnectAbortedException
 import de.irondrax.terminaler.mobile.ssh.ConnectParams
+import de.irondrax.terminaler.mobile.ssh.DesktopResult
+import de.irondrax.terminaler.mobile.ssh.DesktopStart
+import de.irondrax.terminaler.mobile.ssh.DesktopStatus
 import de.irondrax.terminaler.mobile.ssh.FriendlyError
 import de.irondrax.terminaler.mobile.ssh.FriendlyErrors
 import de.irondrax.terminaler.mobile.ssh.HostKeyInfo
 import de.irondrax.terminaler.mobile.ssh.SshConnection
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -219,6 +223,25 @@ class SessionManager(
         c?.disconnect()
         _state.value = SessionState.Idle
         onActiveChanged(false, null)
+    }
+
+    /** Öffnet den grafischen Desktop des Servers (siehe [DesktopStart]). */
+    suspend fun openDesktop(script: String, width: Int, height: Int, ratio: Double): DesktopResult {
+        val conn = connection?.takeIf { _state.value is SessionState.Connected }
+            ?: return DesktopResult(DesktopStatus.FAILED, "Du bist nicht mit dem Server verbunden.")
+        return try {
+            DesktopStart.open(conn, script, width, height, ratio)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DesktopResult(DesktopStatus.FAILED, e.message.orEmpty())
+        }
+    }
+
+    /** Passt die Vergrößerung des laufenden Desktops an. */
+    suspend fun rescaleDesktop(script: String, width: Int, height: Int, ratio: Double) {
+        val conn = connection ?: return
+        runCatching { conn.run("sh -s scale ${DesktopStart.size(width, height)} ${DesktopStart.scale(ratio)}", script) }
     }
 
     fun recordCommand(cmd: String) {

@@ -1,0 +1,41 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+/* Liegt über dem Bild: Die Finger-Bedienung kommt aus desktop.js, nicht aus noVNC. */
+#touch {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+}
+
+#tap {
+  position: fixed;
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0008;
+  opacity: 0;
+  pointer-events: none;
+}
+#tap.show { animation: tap 0.35s ease-out; }
+#tap.hold { animation: none; opacity: 0.9; transform: scale(1.4); }
+@keyframes tap {
+  from { opacity: 0.9; transform: scale(0.4); }
+  to { opacity: 0; transform: scale(1.2); }
+}

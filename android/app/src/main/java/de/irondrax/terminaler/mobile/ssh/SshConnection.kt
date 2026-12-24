@@ -1,5 +1,7 @@
 package de.irondrax.terminaler.mobile.ssh
 
+import com.jcraft.jsch.ChannelDirectStreamLocal
+import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.ChannelShell
 import com.jcraft.jsch.HostKey
 import com.jcraft.jsch.HostKeyRepository
@@ -12,9 +14,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
@@ -171,6 +177,44 @@ class SshConnection(
     fun resize(cols: Int, rows: Int) {
         if (cols <= 0 || rows <= 0 || finished.get()) return
         outgoing.trySend { channel?.setPtySize(cols, rows, 0, 0) }
+    }
+
+    /** Führt einen Befehl neben der Shell aus (eigener Kanal) und liefert dessen Ausgabe. */
+    suspend fun run(command: String, input: String = "", timeoutMs: Long = 60_000): String = withContext(Dispatchers.IO) {
+        val s = session?.takeIf { it.isConnected && !finished.get() } ?: throw IOException("Nicht verbunden")
+        val ch = s.openChannel("exec") as ChannelExec
+        ch.setCommand(command)
+        ch.setInputStream(ByteArrayInputStream(input.toByteArray(Charsets.UTF_8)))
+        val out = ch.inputStream
+        val timedOut = AtomicBoolean(false)
+        // Lesen lässt sich nicht abbrechen: Nach Ablauf der Zeit den Kanal schließen, dann endet es.
+        val watchdog = scope.launch {
+            delay(timeoutMs)
+            timedOut.set(true)
+            ch.disconnect()
+        }
+        try {
+            ch.connect(CONNECT_TIMEOUT_MS)
+            val text = String(out.readBytes(), Charsets.UTF_8)
+            if (timedOut.get()) throw IOException("Der Server antwortet nicht.")
+            text
+        } finally {
+            watchdog.cancel()
+            runCatching { ch.disconnect() }
+        }
+    }
+
+    /** Verbindet sich durch SSH mit einem Unix-Socket auf dem Server. */
+    suspend fun openSocket(path: String): SshSocket = withContext(Dispatchers.IO) {
+        val s = session?.takeIf { it.isConnected && !finished.get() } ?: throw IOException("Nicht verbunden")
+        val ch = s.openChannel("direct-streamlocal@openssh.com") as ChannelDirectStreamLocal
+        ch.socketPath = path
+        val input = ch.inputStream
+        val out = ch.outputStream
+        ch.connect(CONNECT_TIMEOUT_MS)
+        // Inzwischen abgebrochen: Niemand nimmt die Verbindung mehr entgegen, also nicht offen lassen.
+        if (!isActive) ch.disconnect()
+        SshSocket(ch, input, out)
     }
 
     fun disconnect() {

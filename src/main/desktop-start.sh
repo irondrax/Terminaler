@@ -69,6 +69,7 @@ fi
 # Nur bei Änderungen eingreifen, damit eigene Anpassungen im Desktop erhalten bleiben
 wanted="$2 $text $cursor $panels"
 [ "$wanted" = "$(cat "$state/scale" 2>/dev/null)" ] && exit 0
+before=$(sed 's/ .*//' "$state/scale" 2>/dev/null)
 # Ab 200 % verdoppelt Cinnamon alles (auch Symbole), den Rest übernimmt die Schriftgröße
 whole=1; [ "$2" -ge 200 ] && whole=2
 rest=$(awk "BEGIN { print $2 / 100 / $whole }")
@@ -80,12 +81,18 @@ heights=$(printf '%s' "$panels" | tr -d "[]' " | awk -v f="$rest" -F, '{
   if (out) print "[" out "]" }')
 [ -n "$heights" ] && gsettings set org.cinnamon panels-height "$heights"
 printf '%s\n' "$wanted" > "$state/scale"
+# Die Verdopplung übernimmt Cinnamon nur beim Laden, sonst würde alles winzig (z. B. vom PC ans Handy gewechselt).
+# Neu laden dauert wenige Sekunden, geöffnete Programme bleiben dabei offen.
+was=1; [ "${before:-100}" -ge 200 ] && was=2
+if [ "$3" = live ] && [ "$was" != "$whole" ] && command -v gdbus >/dev/null 2>&1; then
+  gdbus call --session --timeout 5 --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.RestartCinnamon false
+fi
 exit 0
 SCALE
 
 if running; then
   if [ -s "$dir/bus" ]; then
-    DBUS_SESSION_BUS_ADDRESS=$(cat "$dir/bus") sh "$dir/scale.sh" "$profile" "$scale" >>"$log" 2>&1 9>&-
+    DBUS_SESSION_BUS_ADDRESS=$(cat "$dir/bus") sh "$dir/scale.sh" "$profile" "$scale" live >>"$log" 2>&1 9>&-
   fi
   say ready "$sock"
 fi

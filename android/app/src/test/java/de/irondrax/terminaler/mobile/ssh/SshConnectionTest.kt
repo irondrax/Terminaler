@@ -115,6 +115,21 @@ class SshConnectionTest {
         assertEquals("Verbindung unterbrochen", reason.error?.title)
     }
 
+    @Test fun `Befehl neben der Shell mit Eingabe und Zeitgrenze`() = TestSshServer().use { server ->
+        val c = Client()
+        runBlocking {
+            c.conn.connect(params(server.port))
+            assertEquals("wc: 5000\n", c.conn.run("wc", "x".repeat(5000)))
+            val error = runCatching { c.conn.run("warten", timeoutMs = 300) }.exceptionOrNull()
+            assertEquals("Der Server antwortet nicht.", error?.message)
+        }
+        // Die Shell läuft davon unberührt weiter
+        c.conn.write("noch da\r")
+        c.waitFor("Du hast \"noch da\" eingegeben")
+        c.conn.disconnect()
+        assertTrue(runCatching { runBlocking { c.conn.run("wc") } }.isFailure)
+    }
+
     @Test fun `Fingerabdruck im OpenSSH-Format`() {
         // ssh-ed25519-Schlüssel im Wire-Format: Länge + "ssh-ed25519" + ...
         val key = byteArrayOf(0, 0, 0, 11) + "ssh-ed25519".toByteArray() + ByteArray(36) { it.toByte() }
