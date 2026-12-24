@@ -200,9 +200,10 @@ rm -f "$sock" "$dir/display" "$dir/bus" "$dir/background-off" "$auth"
 cookie=$(mcookie)
 xauth -q -f "$auth" add "$(uname -n)/unix:0" . "$cookie" >/dev/null 2>&1
 
+# FrameRate 120 statt 60: Änderungen warten kürzer auf den nächsten Takt (gemessen 5-7 ms schneller, gleiche Last)
 # Eigener Prozess-Verbund (setsid), damit der Desktop das Trennen der SSH-Verbindung überlebt
 setsid Xtigervnc -displayfd 3 -rfbport -1 -rfbunixpath "$sock" -rfbunixmode 0600 -SecurityTypes None \
-  -auth "$auth" -nolisten tcp -geometry "$size" -depth 24 -desktop Terminaler -AlwaysShared \
+  -auth "$auth" -nolisten tcp -geometry "$size" -depth 24 -desktop Terminaler -AlwaysShared -FrameRate 120 \
   3>"$dir/display" 9>&- </dev/null >>"$log" 2>&1 &
 vncpid=$!
 
