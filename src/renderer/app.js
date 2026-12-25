@@ -1365,6 +1365,9 @@ $('#set-check-update').addEventListener('click', () => {
   api.update.check();
 });
 
+// Öffnet im normalen Browser (der Hauptprozess leitet https-Links dorthin weiter)
+$('#set-github').addEventListener('click', () => window.open('https://github.com/irondrax/Terminaler', '_blank'));
+
 $('#ub-dismiss').addEventListener('click', () => {
   state.updateDismissed = true;
   $('#update-banner').hidden = true;
