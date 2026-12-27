@@ -14,6 +14,7 @@ size=${2:-1280x800}
 scale=${3:-100}
 [ -r /etc/profile ] && . /etc/profile >/dev/null 2>&1
 
+user_umask=$(umask) # für die Sitzung selbst; 077 gilt nur für die Dateien in ~/.terminaler
 umask 077
 dir="$HOME/.terminaler"
 sock="$dir/desktop.sock"
@@ -38,6 +39,10 @@ running() {
 # Beendet eine frühere Sitzung samt allen Hilfsprogrammen und wartet, bis sie weg ist. Ohne das Warten startet
 # Cinnamon nicht, wenn man den Desktop direkt nach dem Abmelden wieder öffnet.
 end_session() {
+  # Der VNC-Prozess hat eine eigene Prozessgruppe. Er kann auch ohne Socket-Datei noch laufen.
+  if [ -n "$vncpid" ] && [ -r "/proc/$vncpid/cmdline" ] && tr '\0' ' ' < "/proc/$vncpid/cmdline" | grep -qF -- "$sock"; then
+    kill "$vncpid" 2>/dev/null
+  fi
   old=$(cat "$dir/session.pid" 2>/dev/null)
   rm -f "$dir/session.pid"
   [ -n "$old" ] && [ -r "/proc/$old/cmdline" ] || return 0
@@ -221,12 +226,17 @@ end_session
 rm -f "$sock" "$dir/display" "$dir/bus" "$dir/background-off" "$auth"
 : > "$log"
 cookie=$(mcookie)
-xauth -q -f "$auth" add "$(uname -n)/unix:0" . "$cookie" >/dev/null 2>&1
+# Über die Eingabe statt als Argument: Argumente kann jeder Benutzer des Servers in der Prozessliste lesen
+add_cookie() { printf 'add %s . %s\n' "$(uname -n)/unix:$1" "$cookie" | xauth -q -f "$auth" source - >/dev/null 2>&1; }
+add_cookie 0
+
+# MATE und Xfce kennen die Cinnamon-Vergrößerung nicht, richten ihre Schrift aber nach der Auflösung des Bildschirms
+dpi=96; [ "$name" != X-Cinnamon ] && dpi=$((96 * scale / 100))
 
 # FrameRate 120 statt 60: Änderungen warten kürzer auf den nächsten Takt (gemessen 5-7 ms schneller, gleiche Last)
 # Eigener Prozess-Verbund (setsid), damit der Desktop das Trennen der SSH-Verbindung überlebt
 setsid Xtigervnc -displayfd 3 -rfbport -1 -rfbunixpath "$sock" -rfbunixmode 0600 -SecurityTypes None \
-  -auth "$auth" -nolisten tcp -geometry "$size" -depth 24 -desktop Terminaler -AlwaysShared -FrameRate 120 \
+  -auth "$auth" -nolisten tcp -geometry "$size" -dpi "$dpi" -depth 24 -desktop Terminaler -AlwaysShared -FrameRate 120 \
   3>"$dir/display" 9>&- </dev/null >>"$log" 2>&1 &
 vncpid=$!
 
@@ -234,13 +244,14 @@ i=0
 while [ ! -s "$dir/display" ] || [ ! -S "$sock" ]; do
   i=$((i + 1))
   if [ "$i" -gt 100 ] || ! kill -0 "$vncpid" 2>/dev/null; then
+    kill "$vncpid" 2>/dev/null
     say failed "$(tail -n 3 "$log" | tr '\n' ' ')"
   fi
   sleep 0.1
 done
 echo "$vncpid" > "$pidfile"
 num=$(cat "$dir/display")
-xauth -q -f "$auth" add "$(uname -n)/unix:$num" . "$cookie" >/dev/null 2>&1
+add_cookie "$num"
 
 unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER
 export DISPLAY=":$num" XAUTHORITY="$auth" XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 \
@@ -252,7 +263,14 @@ mkdir -p "$dir/xdg/autostart"
 printf '[Desktop Entry]\nType=Application\nName=Hintergrundbild\nExec=true\nHidden=true\n' \
   > "$dir/xdg/autostart/cinnamon-settings-daemon-background.desktop"
 export XDG_CONFIG_DIRS="$dir/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
+# Xfce hat einen festen Schriftwert. Als gesperrte Vorgabe gilt unserer nur hier, die Einstellungen bleiben unberührt.
+if [ "$name" = XFCE ]; then
+  mkdir -p "$dir/xdg/xfce4/xfconf/xfce-perchannel-xml"
+  printf '<channel name="xsettings" version="1.0"><property name="Xft" type="empty"><property name="DPI" type="int" value="%s" locked="*"/></property></channel>\n' \
+    "$dpi" > "$dir/xdg/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml"
+fi
 cd "$HOME" || exit 1
+umask "$user_umask"
 
 # Eigener Nachrichten-Bus: So stört dieser Desktop eine Anmeldung direkt am Server nicht.
 # Sitzung und Bildschirm gehören zusammen: Endet eines (z. B. durch Abmelden), wird auch das andere beendet,
