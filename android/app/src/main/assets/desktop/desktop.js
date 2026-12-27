@@ -148,6 +148,7 @@ const MOVE = 10; // ab diesem Weg wird gezogen
 const WOBBLE = 18; // so weit darf ein Finger beim Tippen und Halten wackeln, bevor es als Wischen gilt
 const HOLD_MS = 350;
 const REST_MS = 130; // so lange muss der Finger davor ruhen,
+const CHECK_MS = 40;
 const REST_WAY = 2.5; // höchstens so viel Bewegung zählt als Ruhe
 const WHEEL_STEP = 28; // Wischweg je Mausrad-Raste
 const MAX_ZOOM = 5;
@@ -196,7 +197,13 @@ function wheel(g, dx, dy) {
 /** Beendet eine angefangene Ein-Finger-Geste, ohne einen Klick auszulösen. */
 function cancelOne() {
   clearTimeout(holdTimer);
-  if (one && one.mode === 'drag') mouse(toDesktop(one), 0);
+  if (one && one.mode === 'drag') {
+    // Zurück zum Anfang und dort loslassen, damit nichts verschoben wird.
+    // Einen Pixel daneben: Genau auf dem Startpunkt ließe Cinnamon das Fenster, wo es gerade ist.
+    const back = { x: one.p.x + base, y: one.p.y };
+    mouse(back, LEFT);
+    mouse(back, 0);
+  }
   one = null;
   ring.className = '';
 }
@@ -215,20 +222,24 @@ listen('touchstart', (e) => {
   }
   if (e.touches.length !== 1) { cancelOne(); return; }
   const s = at(e.touches[0]);
-  one = { ...s, x0: s.x, y0: s.y, p: toDesktop(s), mode: 'press', ax: 0, ay: 0, vx: 0, vy: 0, t: performance.now(), x1: s.x, y1: s.y, mx: s.x, my: s.y, trail: [] };
+  one = { ...s, x0: s.x, y0: s.y, p: toDesktop(s), mode: 'press', ax: 0, ay: 0, vx: 0, vy: 0, t: performance.now(), x1: s.x, y1: s.y, mx: s.x, my: s.y, far: false };
+  one.trail = [{ t: one.t, mx: s.x, my: s.y }];
+  let rested = false;
   const check = () => {
     if (!one || one.mode !== 'press') return;
     // Wer langsam wischt, hält nicht: Der Finger muss zuletzt geruht haben (Zittern ist gemittelt).
     const now = performance.now();
-    const then = one.trail.find((q) => now - q.t < REST_MS) || one;
-    if (Math.hypot(one.mx - then.mx, one.my - then.my) > REST_WAY) { holdTimer = setTimeout(check, 40); return; }
+    const then = one.trail.filter((q) => now - q.t >= REST_MS).pop() || one.trail[0];
+    const rests = Math.hypot(one.mx - then.mx, one.my - then.my) <= REST_WAY;
+    // Zweimal nacheinander: Nach einem Ruckler kommen aufgestaute Bewegungen erst zwischen den beiden Prüfungen an.
+    if (!rests || !rested) { rested = rests; holdTimer = setTimeout(check, CHECK_MS); return; }
     one.mode = 'hold';
     one.x0 = one.x1; // ab hier zählt der Weg bis zum Ziehen
     one.y0 = one.y1;
     bridge.haptic();
     showTap({ x: one.x1, y: one.y1 }, 'hold');
   };
-  holdTimer = setTimeout(check, HOLD_MS);
+  holdTimer = setTimeout(check, HOLD_MS - CHECK_MS);
 });
 
 listen('touchmove', (e) => {
@@ -248,11 +259,14 @@ listen('touchmove', (e) => {
   one.x1 = s.x;
   one.y1 = s.y;
   if (one.mode === 'press') {
-    one.mx += (s.x - one.mx) * 0.2;
-    one.my += (s.y - one.my) * 0.2;
-    one.trail.push({ t: performance.now(), mx: one.mx, my: one.my });
+    const t = performance.now();
+    const f = 1 - Math.exp((one.trail[one.trail.length - 1].t - t) / 75); // nach einer Lücke zählt die neue Stelle mehr
+    one.mx += (s.x - one.mx) * f;
+    one.my += (s.y - one.my) * f;
+    one.trail.push({ t, mx: one.mx, my: one.my });
   }
   const way = Math.hypot(s.x - one.x0, s.y - one.y0);
+  if (way > MOVE) one.far = true;
   if (one.mode === 'press' && !swipeDrags && way > WOBBLE) {
     clearTimeout(holdTimer);
     one.mode = 'scroll';
@@ -289,6 +303,7 @@ function end(e) {
   one = null;
   if (!g) return;
   if (g.mode === 'press') {
+    if (g.far) return; // kurz gewischt, nicht getippt
     // Zweites Tippen in der Nähe trifft genau dieselbe Stelle, sonst wird es kein Doppelklick.
     const now = performance.now();
     const again = lastTap.p && now - lastTap.t < 400 && Math.hypot(g.x0 - lastTap.x, g.y0 - lastTap.y) < 30;
