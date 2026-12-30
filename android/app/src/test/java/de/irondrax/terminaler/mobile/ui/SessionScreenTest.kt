@@ -22,9 +22,11 @@ import de.irondrax.terminaler.mobile.session.SessionState
 import de.irondrax.terminaler.mobile.ui.terminal.SessionActions
 import de.irondrax.terminaler.mobile.ui.terminal.SessionScreen
 import de.irondrax.terminaler.mobile.ui.theme.TerminalerTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
+import de.irondrax.terminaler.mobile.widget.LaunchRequest
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -42,7 +44,7 @@ class SessionScreenTest {
 
     private val server = Server("1", "Mint", "192.168.178.20", 22, "gg", secret = "x")
 
-    private fun show() {
+    private fun show(request: LaunchRequest? = null, onDone: () -> Unit = {}) {
         val cipher = object : SecretCipher {
             override fun encrypt(plain: String) = plain
             override fun decrypt(encrypted: String) = encrypted
@@ -52,7 +54,7 @@ class SessionScreenTest {
             TerminalerTheme("nachtblau") {
                 SessionScreen(
                     sessions, SessionState.Connected(server), null,
-                    listOf(HistoryEntry("systemctl status ssh", 1)), Settings(suggestions = false), NoActions,
+                    listOf(HistoryEntry("systemctl status ssh", 1)), Settings(suggestions = false), NoActions, request, onDone,
                 )
             }
         }
@@ -74,6 +76,20 @@ class SessionScreenTest {
         compose.onNode(hasText("systemctl status ssh") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         compose.onNode(hasSetTextAction()).assertTextEquals("systemctl status ssh")
+    }
+
+    @Test fun `Befehl aus dem Widget steht in der Befehlszeile und wird nicht ausgefuehrt`() {
+        var done = 0
+        show(LaunchRequest("1", command = "sudo reboot")) { done++ }
+        compose.onNode(hasSetTextAction()).assertTextEquals("sudo reboot")
+        assertEquals(1, done)
+    }
+
+    @Test fun `Wunsch fuer einen anderen Server wird nicht erfuellt`() {
+        var done = 0
+        show(LaunchRequest("2", command = "sudo reboot")) { done++ }
+        compose.onNode(hasSetTextAction() and hasText("sudo reboot")).assertDoesNotExist()
+        assertEquals(0, done)
     }
 
     @Test fun `beendet Android den Darstellungsprozess, wird das Terminal neu aufgebaut statt abzustuerzen`() {

@@ -17,8 +17,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -82,6 +85,18 @@ private fun App(vm: AppViewModel) {
     }
     AskForNotifications(vm, session)
 
+    // Tipp auf ein Widget
+    val app = LocalContext.current.applicationContext as TerminalerApp
+    val launch by app.launchRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(launch) {
+        launch?.let {
+            app.launchRequest.value = null
+            vm.launch(it)
+        }
+    }
+    val sessionRequest by vm.sessionRequest.collectAsStateWithLifecycle()
+    val switchRequest by vm.switchRequest.collectAsStateWithLifecycle()
+
     Box(Modifier.fillMaxSize()) {
         when (val s = screen) {
             Screen.Home -> HomeScreen(
@@ -142,9 +157,22 @@ private fun App(vm: AppViewModel) {
                         history = serverId?.let { data.history[it] }.orEmpty(),
                         settings = data.settings,
                         actions = remember(vm) { sessionActions(vm) },
+                        request = sessionRequest,
+                        onRequestDone = vm::sessionRequestDone,
                     )
                 }
             }
+        }
+
+        switchRequest?.let { request ->
+            val next = data.servers.firstOrNull { it.id == request.serverId }?.name.orEmpty()
+            AlertDialog(
+                onDismissRequest = { vm.answerSwitch(false) },
+                title = { Text("Zu „$next“ wechseln?") },
+                text = { Text("Du bist gerade mit „${session.server?.name.orEmpty()}“ verbunden. Diese Verbindung wird dabei getrennt.") },
+                confirmButton = { TextButton(onClick = { vm.answerSwitch(true) }) { Text("Wechseln") } },
+                dismissButton = { TextButton(onClick = { vm.answerSwitch(false) }) { Text("Abbrechen") } },
+            )
         }
 
         SnackbarHost(

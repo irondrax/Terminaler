@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zweite Farbe des Verlaufs: liegt über widget_button und wird nach rechts deckend. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><gradient android:startColor="#00FFFFFF" android:endColor="#FFFFFFFF" android:angle="0" /><corners android:radius="14dp" /></shape>

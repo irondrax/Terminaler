@@ -80,6 +80,9 @@ Deine Daten (Server, Verlauf, Einstellungen) liegen unter `%APPDATA%\Terminaler\
 <p>
   <img src="docs/android/desktop.png" width="98%" alt="Grafischer Desktop des Servers im Querformat">
 </p>
+<p>
+  <img src="docs/android/widgets.png" width="98%" alt="Widgets Schnellstart und Meine Befehle in verschiedenen Größen">
+</p>
 
 Die Android-Version funktioniert wie am PC und ist für die Bedienung mit dem Finger gemacht.
 
@@ -94,6 +97,10 @@ Die Android-Version funktioniert wie am PC und ist für die Bedienung mit dem Fi
   Ist das Passwort des Servers gespeichert, erscheint darüber **„Passwort per Fingerabdruck einfügen“**: Nach Fingerabdruck, Gesichtserkennung oder Geräte-PIN schickt die App das Passwort direkt ans Terminal. Sie tut das nur, solange das Terminal gerade nach einem Passwort fragt. Bei Abfragen für andere Rechner oder Dienste (z. B. `git push` zu GitHub) erscheint der Knopf nicht.
 - **Gesten:** Wischen scrollt durch die Ausgabe, zwei Finger ändern die Schriftgröße, langes Drücken öffnet „Text kopieren“.
 - **Verbindung bleibt offen,** wenn du kurz in eine andere App wechselst (mit Benachrichtigung und „Trennen“-Knopf). Ab Android 13 fragt die App dafür beim ersten Verbinden einmal nach der Erlaubnis für Benachrichtigungen.
+- **Widgets für den Startbildschirm:**
+  - **Schnellstart:** ein Server mit zwei großen Knöpfen, „Desktop“ und „Terminal“.
+  - **Meine Befehle:** deine Favoriten (★) aus dem Verlauf. Zieh das Widget größer oder kleiner, dann passen sich Spalten und Zeilen an. Ein Tipp setzt den Befehl nur in die Befehlszeile, gestartet wird er erst mit ➤.
+  - Beide übernehmen das Design der App und verbrauchen im Hintergrund keinen Akku.
 - **Designs:** Nachtblau, Polarlicht, Schwarz (AMOLED) und Tag, dazu die Terminal-Farben AMOLED, Klassisch, Neon und Retro-Grün, wie am PC.
 - **Automatische Updates:** Beim Start schaut die App auf GitHub nach einer neuen Version und installiert sie auf Knopfdruck.
 
@@ -119,6 +126,8 @@ Voraussetzung: Android 8 oder neuer. Handy und Server müssen im selben WLAN sei
 | Einfügen | Lange ins Eingabefeld drücken oder ⋮ → Einfügen |
 | Schrift größer/kleiner | Mit zwei Fingern ziehen oder ⋮ → Schrift größer/kleiner |
 | Verbindung trennen | Pfeil oben links oder ⋮ → Trennen |
+| Widget hinzufügen | Lange auf eine freie Stelle des Startbildschirms drücken → Widgets → Terminaler Mobile |
+| Widget-Größe ändern | Widget lange drücken, loslassen, dann am Rand ziehen |
 
 **Im grafischen Desktop:**
 
