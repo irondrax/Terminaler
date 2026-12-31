@@ -17,6 +17,11 @@ data class LaunchRequest(val serverId: String, val desktop: Boolean = false, val
 class WidgetLaunchActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_DISCONNECT, false)) {
+            (application as TerminalerApp).sessions.disconnect()
+            finish()
+            return
+        }
         val serverId = intent.getStringExtra(EXTRA_SERVER)
         if (serverId != null) {
             (application as TerminalerApp).launchRequest.value =
@@ -30,6 +35,13 @@ class WidgetLaunchActivity : Activity() {
         private const val EXTRA_SERVER = "server"
         private const val EXTRA_DESKTOP = "desktop"
         const val EXTRA_COMMAND = "command"
+        private const val EXTRA_DISCONNECT = "disconnect"
+
+        /** Trennt die aktuelle Verbindung, ohne die App zu öffnen. */
+        fun disconnectIntent(context: Context): Intent =
+            Intent(context, WidgetLaunchActivity::class.java)
+                .putExtra(EXTRA_DISCONNECT, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         fun intent(context: Context, serverId: String, desktop: Boolean = false): Intent =
             Intent(context, WidgetLaunchActivity::class.java)

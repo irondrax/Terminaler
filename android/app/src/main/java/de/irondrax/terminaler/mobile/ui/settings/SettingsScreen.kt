@@ -59,6 +59,8 @@ import de.irondrax.terminaler.mobile.ui.theme.MonoFont
 import de.irondrax.terminaler.mobile.ui.theme.MonoStyle
 import de.irondrax.terminaler.mobile.ui.theme.TermColors
 import de.irondrax.terminaler.mobile.ui.theme.Themes
+import androidx.compose.material3.FilterChip
+import de.irondrax.terminaler.mobile.widget.WidgetStyle
 
 @Composable
 fun SettingsScreen(
@@ -99,6 +101,22 @@ fun SettingsScreen(
                                 }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                Card("Widget-Hintergrund") {
+                    Text("Gilt für alle Widgets auf dem Startbildschirm.", style = MaterialTheme.typography.bodySmall)
+                    WidgetStyle.all.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { (id, label) ->
+                                FilterChip(
+                                    selected = settings.widgetStyle == id,
+                                    onClick = { onChange { it.copy(widgetStyle = id) } },
+                                    label = { Text(label) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                 }

@@ -37,14 +37,40 @@ class WidgetPrefs(context: Context) {
     fun server(widgetId: Int): String? = prefs.getString("$widgetId", null)
     fun setServer(widgetId: Int, serverId: String) = prefs.edit().putString("$widgetId", serverId).apply()
     fun remove(ids: IntArray) = prefs.edit().apply { ids.forEach { remove("$it") } }.apply()
+
+    /** Server, mit dem die App gerade verbunden ist (null = keine Verbindung) und seit wann. */
+    fun activeServer(): String? = prefs.getString("active", null)
+    fun activeSince(): Long = prefs.getLong("activeSince", 0L)
+    fun setActive(serverId: String?, since: Long) = prefs.edit().putString("active", serverId).putLong("activeSince", since).apply()
+}
+
+/** Hintergründe der Widgets, nach den Vorlagen des Bayto Launchers (Milchglas, Liquid Glass, Smoke). */
+object WidgetStyle {
+    val all = listOf("transparent" to "Transparent", "milchglas" to "Milchglas", "liquid" to "Liquid Glass", "smoke" to "Smoke")
+
+    /** Farbe der Karte (ARGB). Transparent = unsichtbar. */
+    fun card(style: String): Int = when (style) {
+        "milchglas" -> 0x6B16182C
+        "liquid" -> 0x801E2038.toInt()
+        "smoke" -> 0x8C0C0C12.toInt()
+        else -> 0x00000000
+    }
+
+    /** Farbe des feinen Randes (ARGB). */
+    fun border(style: String): Int = when (style) {
+        "milchglas" -> 0x47FFFFFF
+        "liquid" -> 0x8CFFFFFF.toInt()
+        "smoke" -> 0x14FFFFFF
+        else -> 0x00000000
+    }
 }
 
 object Widgets {
-    private val providers = listOf(QuickWidget::class.java, CommandsWidget::class.java)
+    private val providers = listOf(QuickWidget::class.java, CommandsWidget::class.java, ConnectionWidget::class.java)
 
     /** Nur was die Widgets zeigen: Andere Änderungen (z. B. jeder ausgeführte Befehl) zeichnen sie nicht neu. */
     fun relevant(d: StoreData): Any = Triple(
-        d.settings.appTheme,
+        listOf(d.settings.appTheme, d.settings.widgetStyle),
         d.servers.map { listOf(it.id, it.name, it.address, it.lastUsed) },
         d.servers.associate { it.id to favorites(d, it.id) },
     )
@@ -62,6 +88,8 @@ object Widgets {
         if (provider == CommandsWidget::class.java.name) {
             manager.updateAppWidget(id, forSize(manager, id) { commands(context, id, it) })
             manager.notifyAppWidgetViewDataChanged(id, R.id.grid)
+        } else if (provider == ConnectionWidget::class.java.name) {
+            manager.updateAppWidget(id, connection(context, id))
         } else {
             manager.updateAppWidget(id, forSize(manager, id) { quick(context, id, it) })
         }
@@ -153,8 +181,8 @@ object Widgets {
 
     /** Rahmen und Farben. Liefert den Server des Widgets oder null, wenn (noch) keiner gewählt ist. */
     private fun frame(context: Context, views: RemoteViews, id: Int, d: StoreData, t: AppThemeSpec): Server? {
-        views.tint(R.id.card, t.bgElev)
-        views.tint(R.id.border, t.borderStrong)
+        views.tintInt(R.id.card, WidgetStyle.card(d.settings.widgetStyle))
+        views.tintInt(R.id.border, WidgetStyle.border(d.settings.widgetStyle))
         val server = d.servers.firstOrNull { it.id == WidgetPrefs(context).server(id) }
         views.setViewVisibility(R.id.content, if (server != null) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.empty, if (server != null) View.GONE else View.VISIBLE)
@@ -207,6 +235,35 @@ object Widgets {
     }
 
     private fun RemoteViews.tint(id: Int, color: Color) = setInt(id, "setColorFilter", color.toArgb())
+    private fun RemoteViews.tintInt(id: Int, argb: Int) = setInt(id, "setColorFilter", argb)
+
+    /** Verbindungs-Widget: zeigt den Server des Widgets und ob die App gerade mit ihm verbunden ist. */
+    fun connection(context: Context, id: Int): RemoteViews {
+        val d = data(context)
+        val t = Themes.appTheme(d.settings.appTheme)
+        val views = RemoteViews(context.packageName, R.layout.widget_connection)
+        val server = frame(context, views, id, d, t) ?: return views
+        val prefs = WidgetPrefs(context)
+        val connected = prefs.activeServer() == server.id
+        val minutes = ((System.currentTimeMillis() - prefs.activeSince()) / 60_000).coerceAtLeast(0)
+        views.setImageViewBitmap(R.id.badge, badge(context, d, server, t, 40))
+        views.text(R.id.name, server.name, t.text)
+        if (connected) {
+            views.text(R.id.status, context.getString(R.string.widget_connected_since, minutes), Color(0xFF86EFAC))
+        } else {
+            views.text(R.id.status, context.getString(R.string.widget_not_connected), t.textMuted)
+        }
+        views.setOnClickPendingIntent(R.id.terminal, open(context, id, server.id, desktop = false))
+        views.setViewVisibility(R.id.disconnect, if (connected) View.VISIBLE else View.GONE)
+        if (connected) {
+            views.setOnClickPendingIntent(R.id.disconnect, PendingIntent.getActivity(
+                context, id,
+                WidgetLaunchActivity.disconnectIntent(context).setData(Uri.parse("terminaler:disconnect/$id")),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ))
+        }
+        return views
+    }
 
     private fun RemoteViews.text(id: Int, text: String, color: Color) {
         setTextViewText(id, text)
@@ -237,6 +294,8 @@ class QuickWidget : TerminalerWidget()
 
 /** Die Favoriten aus dem Verlauf eines Servers. */
 class CommandsWidget : TerminalerWidget()
+
+class ConnectionWidget : TerminalerWidget()
 
 /** Liefert dem Startbildschirm die Zeilen für [CommandsWidget]. */
 class CommandsService : RemoteViewsService() {
