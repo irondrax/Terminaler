@@ -37,6 +37,8 @@ data class KnownHost(
 data class Settings(
     val fontSize: Int = DEFAULT_FONT_SIZE,
     val appTheme: String = "nachtblau",
+    /** Hintergrund aller Widgets: transparent, milchglas, liquid oder smoke (siehe WidgetStyle). */
+    val widgetStyle: String = "transparent",
     val terminalTheme: String = "auto",
     val autoUpdate: Boolean = true,
     /** Vorschläge aus dem Verlauf über der Befehlszeile anzeigen. */

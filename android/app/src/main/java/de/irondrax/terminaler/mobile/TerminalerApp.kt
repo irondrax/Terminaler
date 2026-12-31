@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import java.io.File
+import de.irondrax.terminaler.mobile.widget.WidgetPrefs
 
 class TerminalerApp : Application() {
     lateinit var store: Store
@@ -30,6 +31,10 @@ class TerminalerApp : Application() {
         super.onCreate()
         store = Store(File(filesDir, "terminaler-data.json"), KeystoreCipher())
         sessions = SessionManager(store) { active, server ->
+            // Das Verbindungs-Widget zeigt, mit welchem Server die App gerade verbunden ist.
+            val serverId = if (active) server?.id else null
+            WidgetPrefs(this).setActive(serverId, System.currentTimeMillis())
+            Widgets.updateAll(this)
             if (active && server != null) {
                 showConnection(server)
             } else {

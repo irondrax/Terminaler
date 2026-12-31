@@ -201,4 +201,20 @@ class WidgetTest {
         assertEquals(Screen.Home, vm.screen.value)
         assertFalse(vm.sessions.state.value is SessionState.Connecting)
     }
+
+    @Test fun `Verbindung zeigt Status und Trennen nur bei aktiver Verbindung`() {
+        val s = addServer("Mint-Server")
+        WidgetPrefs(app).setServer(9, s.id)
+        WidgetPrefs(app).setActive(null, 0)
+        val off = show(Widgets.connection(app, 9), 300, 200)
+        assertTrue(texts(off).any { it == "Nicht verbunden" })
+        assertEquals(View.GONE, off.findViewById<View>(R.id.disconnect).visibility)
+
+        WidgetPrefs(app).setActive(s.id, System.currentTimeMillis())
+        val on = show(Widgets.connection(app, 9), 300, 200)
+        assertTrue(texts(on).any { it.startsWith("Verbunden seit") })
+        assertEquals(View.VISIBLE, on.findViewById<View>(R.id.disconnect).visibility)
+        WidgetPrefs(app).setActive(null, 0)
+    }
 }
+

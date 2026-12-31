@@ -7,6 +7,11 @@
     <string name="widget_commands_info">Deine Favoriten (★) aus dem Verlauf. Größe frei wählbar.</string>
     <string name="widget_desktop">Desktop</string>
     <string name="widget_terminal">Terminal</string>
+    <string name="widget_connection">Verbindung</string>
+    <string name="widget_connection_info">Zeigt, ob du mit deinem Server verbunden bist. Trennen mit einem Tipp.</string>
+    <string name="widget_connected_since">Verbunden seit %1$d Min.</string>
+    <string name="widget_not_connected">Nicht verbunden</string>
+    <string name="widget_disconnect">Trennen</string>
     <string name="widget_choose">Tippe hier, um einen Server auszuwählen.</string>
     <string name="widget_no_favorites">Noch keine Favoriten. Tippe im Verlauf neben einem Befehl auf den Stern.</string>
 </resources>
