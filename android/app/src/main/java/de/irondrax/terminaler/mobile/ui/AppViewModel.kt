@@ -9,8 +9,10 @@ import de.irondrax.terminaler.mobile.data.ServerInput
 import de.irondrax.terminaler.mobile.data.Settings
 import de.irondrax.terminaler.mobile.data.StoreException
 import de.irondrax.terminaler.mobile.session.SessionState
+import de.irondrax.terminaler.mobile.session.server
 import de.irondrax.terminaler.mobile.ssh.FoundDevice
 import de.irondrax.terminaler.mobile.ssh.NetworkScanner
+import de.irondrax.terminaler.mobile.widget.LaunchRequest
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +47,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
     val screen: StateFlow<Screen> = _screen.asStateFlow()
 
+    /** Wunsch aus einem Widget, den der Terminal-Bildschirm erfüllt, sobald die Verbindung steht. */
+    private val _sessionRequest = MutableStateFlow<LaunchRequest?>(null)
+    val sessionRequest: StateFlow<LaunchRequest?> = _sessionRequest.asStateFlow()
+
+    /** Widget eines anderen Servers angetippt, während eine Verbindung besteht: erst nachfragen. */
+    private val _switchRequest = MutableStateFlow<LaunchRequest?>(null)
+    val switchRequest: StateFlow<LaunchRequest?> = _switchRequest.asStateFlow()
+
     private val _scan = MutableStateFlow<ScanState>(ScanState.Idle)
     val scan: StateFlow<ScanState> = _scan.asStateFlow()
     private var scanJob: Job? = null
@@ -62,6 +72,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun navigate(to: Screen) {
         if (to !is Screen.EditServer) cancelScan()
+        if (to != Screen.Session) _sessionRequest.value = null
         _screen.value = to
     }
 
@@ -94,12 +105,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteServer(id: String) {
         if (sessions.currentServer?.id == id) sessions.disconnect()
         store.deleteServer(id)
-        _screen.value = Screen.Home
+        navigate(Screen.Home)
     }
 
     fun leaveSession() {
         sessions.disconnect()
-        _screen.value = Screen.Home
+        navigate(Screen.Home)
+    }
+
+    // ---------- Widgets ----------
+
+    /** Erfüllt einen Wunsch aus einem Widget. */
+    fun launch(request: LaunchRequest) {
+        val server = store.getServer(request.serverId)
+        if (server == null) {
+            message("Diesen Server gibt es nicht mehr.")
+            return
+        }
+        val state = sessions.state.value
+        if (state is SessionState.Connected && state.server.id != server.id) {
+            _switchRequest.value = request
+            return
+        }
+        cancelScan()
+        _sessionRequest.value = request
+        val running = (state is SessionState.Connected || state is SessionState.Connecting) && state.server?.id == server.id
+        if (running) _screen.value = Screen.Session else connect(server)
+    }
+
+    fun answerSwitch(yes: Boolean) {
+        val request = _switchRequest.value ?: return
+        _switchRequest.value = null
+        if (!yes) return
+        sessions.disconnect()
+        launch(request)
+    }
+
+    fun sessionRequestDone() {
+        _sessionRequest.value = null
     }
 
     // ---------- Einstellungen ----------

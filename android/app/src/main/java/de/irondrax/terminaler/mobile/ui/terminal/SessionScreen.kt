@@ -98,6 +98,7 @@ import de.irondrax.terminaler.mobile.ui.desktop.DesktopScreen
 import de.irondrax.terminaler.mobile.ui.desktop.INSTALL_DESKTOP
 import de.irondrax.terminaler.mobile.ui.theme.AppColors
 import de.irondrax.terminaler.mobile.ui.theme.MonoStyle
+import de.irondrax.terminaler.mobile.widget.LaunchRequest
 
 /** Aktionen, die der Terminal-Bildschirm auslösen kann. */
 interface SessionActions {
@@ -127,6 +128,9 @@ fun SessionScreen(
     history: List<HistoryEntry>,
     settings: Settings,
     actions: SessionActions,
+    /** Wunsch aus einem Widget; wird erfüllt, sobald die Verbindung steht. */
+    request: LaunchRequest? = null,
+    onRequestDone: () -> Unit = {},
 ) {
     val t = AppColors.current
     val context = LocalContext.current
@@ -255,6 +259,30 @@ fun SessionScreen(
         historyIndex = -1
         input = TextFieldValue("")
         controller.scrollToBottom()
+    }
+
+    /** Setzt einen Befehl zum Ansehen und Anpassen in die Befehlszeile, ohne ihn auszuführen. */
+    fun insertCommand(cmd: String) {
+        when {
+            prompt.alt -> actions.message("Im Terminal läuft gerade ein Programm. Bitte erst beenden.")
+            prompt.password -> actions.message("Das Terminal wartet gerade auf ein Passwort.")
+            else -> {
+                if (mode == InputMode.DIRECT) nextInput = cmd
+                directOverride = null
+                input = TextFieldValue(cmd, TextRange(cmd.length))
+                focus.requestFocus()
+            }
+        }
+    }
+
+    // Steht nach LaunchedEffect(connected), das den Desktop bei einer neuen Verbindung schließt.
+    LaunchedEffect(connected, request) {
+        if (!connected || request == null || request.serverId != server?.id) return@LaunchedEffect
+        showHistory = false
+        if (request.desktop) keyboard?.hide()
+        showDesktop = request.desktop
+        request.command?.let(::insertCommand)
+        onRequestDone()
     }
 
     fun submit() {
@@ -586,16 +614,7 @@ fun SessionScreen(
             onDismiss = { showHistory = false },
             onInsert = { cmd ->
                 showHistory = false
-                when {
-                    prompt.alt -> actions.message("Im Terminal läuft gerade ein Programm. Bitte erst beenden.")
-                    prompt.password -> actions.message("Das Terminal wartet gerade auf ein Passwort.")
-                    else -> {
-                        if (mode == InputMode.DIRECT) nextInput = cmd
-                        directOverride = null
-                        input = TextFieldValue(cmd, TextRange(cmd.length))
-                        focus.requestFocus()
-                    }
-                }
+                insertCommand(cmd)
             },
             onRun = { cmd ->
                 showHistory = false

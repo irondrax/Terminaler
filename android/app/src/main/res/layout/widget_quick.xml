@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Farben hier = Design Nachtblau (für die Vorschau); im Widget setzt sie Widgets.kt nach dem Design der App. -->
+<!-- android:tint: Der Startbildschirm zeichnet das Layout und kennt app:tint nicht. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/border" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/widget_card" android:tint="#363F69" />
+    <ImageView android:id="@+id/card" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_margin="1dp" android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/widget_card" android:tint="#151A30" />
+    <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="14dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:id="@+id/badge" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginEnd="10dp" android:importantForAccessibility="no" android:src="@mipmap/ic_launcher" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:fontFamily="sans-serif-medium" android:maxLines="1" android:text="Mein Server" android:textColor="#E8EBFA" android:textSize="15sp" />
+                    <TextView android:id="@+id/last_used" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Zuletzt 24.12." android:textColor="#9AA2C4" android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+            <FrameLayout android:id="@+id/desktop" android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="8dp" android:layout_weight="1">
+                <ImageView android:id="@+id/desktop_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/widget_button" android:tint="#6C8CFF" />
+                <ImageView android:id="@+id/desktop_fade" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/widget_button_fade" android:tint="#B36BFF" />
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center_vertical" android:orientation="horizontal">
+                    <ImageView android:id="@+id/desktop_icon" android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no" android:src="@drawable/ic_widget_desktop" android:tint="#FFFFFF" />
+                    <TextView android:id="@+id/desktop_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:fontFamily="sans-serif-medium" android:maxLines="1" android:text="@string/widget_desktop" android:textColor="#FFFFFF" android:textSize="14sp" />
+                </LinearLayout>
+            </FrameLayout>
+            <FrameLayout android:id="@+id/terminal" android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="8dp" android:layout_weight="1">
+                <ImageView android:id="@+id/terminal_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/widget_button" android:tint="#252C4F" />
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center_vertical" android:orientation="horizontal">
+                    <ImageView android:id="@+id/terminal_icon" android:layout_width="20dp" android:layout_height="20dp" android:importantForAccessibility="no" android:src="@drawable/ic_widget_terminal" android:tint="#93ABFF" />
+                    <TextView android:id="@+id/terminal_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:fontFamily="sans-serif-medium" android:maxLines="1" android:text="@string/widget_terminal" android:textColor="#93ABFF" android:textSize="14sp" />
+                </LinearLayout>
+            </FrameLayout>
+    </LinearLayout>
+    <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:padding="16dp" android:text="@string/widget_choose" android:textColor="#9AA2C4" android:textSize="14sp" android:visibility="gone" />
+</FrameLayout>

@@ -31,6 +31,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Widgets für den Startbildschirm -->
+        <receiver android:name=".widget.QuickWidget" android:exported="false" android:label="@string/widget_quick">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick_info" />
+        </receiver>
+        <receiver android:name=".widget.CommandsWidget" android:exported="false" android:label="@string/widget_commands">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_commands_info" />
+        </receiver>
+        <service android:name=".widget.CommandsService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <!-- Muss für den Startbildschirm erreichbar sein; wählt nur aus, welchen Server ein Widget zeigt. -->
+        <activity android:name=".widget.WidgetConfigActivity" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+        <!-- Nicht exportiert: Nur die eigenen Widgets können Server öffnen oder Befehle einfügen, keine fremden Apps. -->
+        <activity android:name=".widget.WidgetLaunchActivity" android:exported="false" android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" android:theme="@android:style/Theme.NoDisplay" />
+
         <service
             android:name=".session.ConnectionService"
             android:exported="false"

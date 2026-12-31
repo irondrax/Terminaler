@@ -7,6 +7,12 @@ import de.irondrax.terminaler.mobile.data.Store
 import de.irondrax.terminaler.mobile.session.ConnectionService
 import de.irondrax.terminaler.mobile.session.SessionManager
 import de.irondrax.terminaler.mobile.update.Updater
+import de.irondrax.terminaler.mobile.widget.LaunchRequest
+import de.irondrax.terminaler.mobile.widget.Widgets
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.launch
 import java.io.File
 
 class TerminalerApp : Application() {
@@ -16,6 +22,9 @@ class TerminalerApp : Application() {
         private set
     lateinit var updater: Updater
         private set
+
+    /** Zuletzt in einem Widget angetippt und noch nicht bearbeitet. */
+    val launchRequest = MutableStateFlow<LaunchRequest?>(null)
 
     override fun onCreate() {
         super.onCreate()
@@ -28,6 +37,9 @@ class TerminalerApp : Application() {
             }
         }
         updater = Updater(this)
+        MainScope().launch {
+            store.data.distinctUntilChangedBy(Widgets::relevant).collect { Widgets.updateAll(this@TerminalerApp) }
+        }
     }
 
     fun showConnection(server: Server) =

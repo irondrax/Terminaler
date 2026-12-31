@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Terminaler Mobile</string>
+    <string name="widget_quick">Schnellstart</string>
+    <string name="widget_quick_info">Terminal oder Desktop eines Servers mit einem Tipp öffnen</string>
+    <string name="widget_commands">Meine Befehle</string>
+    <string name="widget_commands_info">Deine Favoriten (★) aus dem Verlauf. Größe frei wählbar.</string>
+    <string name="widget_desktop">Desktop</string>
+    <string name="widget_terminal">Terminal</string>
+    <string name="widget_choose">Tippe hier, um einen Server auszuwählen.</string>
+    <string name="widget_no_favorites">Noch keine Favoriten. Tippe im Verlauf neben einem Befehl auf den Stern.</string>
 </resources>
